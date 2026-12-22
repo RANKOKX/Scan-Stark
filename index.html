@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061323">
+  <meta name="description" content="Scan Stark — assistant visuel local dans votre navigateur.">
+  <title>Scan Stark — Interface visuelle</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Versions épinglées : détection locale COCO-SSD sur TensorFlow.js. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script defer src="devices.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main id="app" class="app-shell">
+    <section id="welcome" class="welcome-screen">
+      <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+      <header class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div><p class="eyebrow">SYSTÈME DE VISION PERSONNEL</p><h1>STARK <b>VISION</b></h1></div>
+        <div class="version-chip">V 1.0</div>
+      </header>
+      <div class="welcome-content">
+        <div class="orbital" aria-hidden="true"><div class="orbital-core"></div><i></i><i></i><i></i></div>
+        <p class="eyebrow cyan">INTERFACE NEURALE · MODE LOCAL</p>
+        <h2>Le monde, <em>en données.</em></h2>
+        <p class="intro">Un assistant visuel qui observe votre environnement et identifie les objets en temps réel. Tout le traitement reste sur cet appareil.</p>
+        <div class="model-card">
+          <div class="status-pulse" id="modelDot"></div>
+          <div class="model-copy"><strong id="modelStatus">Initialisation du système…</strong><small id="modelDetail">Préparation du moteur de vision</small></div>
+          <span class="model-state" id="modelPercent">—</span>
+        </div>
+        <div class="progress-track"><div id="modelProgress"></div></div>
+        <button id="startCamera" class="primary-button" disabled><span class="button-icon">⌁</span> ACTIVER LA CAMÉRA <span>↗</span></button>
+        <div class="secondary-actions">
+          <button id="importWelcome" class="text-button">⌑　Tester avec une image</button>
+          <span>HTTPS requis pour la caméra</span>
+        </div>
+        <input id="imageInput" type="file" accept="image/*" hidden>
+      </div>
+      <footer class="welcome-footer"><span>SCAN STARK / INTERFACE 01</span><span>ANALYSE 100 % LOCALE</span></footer>
+    </section>
+
+    <section id="vision" class="vision-screen hidden">
+      <video id="video" playsinline muted></video>
+      <img id="testImage" alt="Image de test" class="test-image hidden">
+      <canvas id="overlay" aria-label="Cadres de détection"></canvas>
+      <div class="scan-line"></div>
+      <div class="edge-grid" aria-hidden="true"></div>
+      <div class="viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
+
+      <header class="hud-top">
+        <div class="hud-brand"><div class="mini-mark">S</div><div><strong>STARK <b>VISION</b></strong><small>SYSTÈME DE PERCEPTION</small></div></div>
+        <div class="telemetry">
+          <div><small>HEURE LOCALE</small><strong id="clock">--:--:--</strong></div>
+          <div><small>FPS IA</small><strong id="fps">0.0</strong></div>
+          <div><small>OBJETS</small><strong id="objectCount">00</strong></div>
+          <div class="model-indicator"><i></i><span id="hudModel">IA PRÊTE</span></div>
+        </div>
+      </header>
+
+      <div class="side-readout"><span class="readout-line"></span><small>CHAMP DE VISION</small><strong id="sceneMode">CAMÉRA ACTIVE</strong><small id="resolution">INITIALISATION OPTIQUE</small></div>
+      <aside class="hud-panel detections-panel">
+        <div class="panel-heading"><div><span class="panel-kicker">01 / ANALYSE</span><h3>Objets détectés</h3></div><span class="live-tag"><i></i> EN DIRECT</span></div>
+        <div id="detectionList" class="detection-list"><div class="empty-state"><span>⌖</span><p>En attente de données visuelles…</p></div></div>
+        <div class="panel-foot"><span>SEUIL DE CONFIANCE</span><strong id="thresholdValue">50 %</strong></div>
+      </aside>
+
+      <aside class="hud-panel devices-panel">
+        <div class="panel-heading"><div><span class="panel-kicker">02 / ÉCOSYSTÈME</span><h3>Appareils</h3></div><span class="device-count">02</span></div>
+        <div id="deviceList" class="device-list"></div>
+        <p class="device-note">Le statut réel sera disponible après connexion d’un mini-agent sur chaque appareil.</p>
+      </aside>
+
+      <div class="bottom-hud">
+        <div class="privacy-chip"><span>◈</span> ANALYSE 100 % LOCALE — AUCUNE IMAGE ENVOYÉE</div>
+        <div class="control-dock">
+          <button id="pauseBtn" class="dock-button" title="Mettre en pause"><span>Ⅱ</span><small>PAUSE</small></button>
+          <button id="flipBtn" class="dock-button" title="Changer de caméra"><span>⇄</span><small>CAMÉRA</small></button>
+          <button id="labelsBtn" class="dock-button active" title="Afficher ou masquer les étiquettes"><span>⌗</span><small>ÉTIQUETTES</small></button>
+          <button id="captureBtn" class="dock-button" title="Capturer une image annotée"><span>◎</span><small>CAPTURE</small></button>
+          <button id="fullscreenBtn" class="dock-button" title="Plein écran"><span>⛶</span><small>ÉCRAN</small></button>
+          <button id="newImageBtn" class="dock-button" title="Importer une image"><span>▧</span><small>IMAGE</small></button>
+        </div>
+      </div>
+      <div class="threshold-control"><label for="threshold">SENSIBILITÉ</label><input id="threshold" type="range" min="20" max="90" value="50"><span id="thresholdMini">50%</span></div>
+      <button id="exitBtn" class="exit-button" aria-label="Retour à l'accueil">×</button>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+</body>
+</html>
