@@ -94,8 +94,8 @@ const CDN={
  mobile:["https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js","https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"]
 };
 async function chooseFastBackend(){
- boot("Préparation du moteur TensorFlow.js","TensorFlow.js sélectionne automatiquement le backend pris en charge par ce navigateur (WebGL si disponible, sinon CPU).","Initialisation du backend automatique…","BUDGET BACKEND : 2,5 S");
- await withTimeout(tf.ready(),2500,"Le backend TensorFlow.js n'a pas répondu en 2,5 secondes.");
+ boot("Préparation du moteur TensorFlow.js","TensorFlow.js sélectionne automatiquement le backend pris en charge par ce navigateur (WebGL si disponible, sinon CPU).","Initialisation du backend automatique…","BUDGET BACKEND : 8 S");
+ await withTimeout(tf.ready(),8000,"Le backend TensorFlow.js n'a pas répondu en 8 secondes.");
  const backend=tf.getBackend();
  if(!backend)throw new Error("TensorFlow.js n'a annoncé aucun backend actif.");
  return backend.toUpperCase();
@@ -115,21 +115,28 @@ async function loadFastModel(){
  const started=performance.now();S.loadStartedAt=started;S.modelStart=started;S.loading=true;S.bootError=false;
  E.retry.classList.add("hidden");E.fastBtn.classList.remove("hidden");E.fastBtn.textContent="⚡ PASSER AU MODÈLE RAPIDE";E.camera.disabled=false;
  ["libs","model","backend","warm"].forEach(k=>bootStep(k,"wait"));bootStep("libs","active");
- boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont chargés en parallèle depuis deux CDN. Le délai de chaque CDN est borné.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 9,5 S MAX");
+ boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont chargés en parallèle depuis deux CDN. Le délai de chaque CDN est borné.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 32 S MAX");
  diag("Démarrage du modèle rapide");
  try{
-  await withTimeout(Promise.all([loadAny(CDN.tf,"tf",4200),loadAny(CDN.coco,"cocoSsd",4200)]),9500,"Les bibliothèques n'ont pas répondu après deux CDN (budget 9,5 s).");
+  await withTimeout(Promise.all([loadAny(CDN.tf,"tf",15000),loadAny(CDN.coco,"cocoSsd",15000)]),32000,"Les bibliothèques n'ont pas répondu après deux CDN (budget 32 s).");
   bootStep("libs","done");bootStep("backend","active");
   const backend=await chooseFastBackend();bootStep("backend","done");bootStep("model","active");
-  boot("Téléchargement COCO-SSD Lite","Chargement des poids MobileNet V2 Lite sur le backend déjà sélectionné. Si le téléchargement dépasse 13 secondes, une erreur claire sera affichée.","Téléchargement des poids COCO-SSD…","BUDGET MODÈLE : 13 S");
-  const modelPromise=cocoSsd.load({base:"lite_mobilenet_v2"});let model;
-  try{model=await withTimeout(modelPromise,13000,"Le modèle COCO-SSD Lite n'a pas répondu dans le budget de 13 s.")}
-  catch(e){modelPromise.then(m=>m.dispose?.()).catch(()=>{});throw e}
+  boot("Téléchargement COCO-SSD Lite","Le modèle pèse environ 18,6 Mo : sur mobile, le premier téléchargement peut prendre une minute. Laisse cet onglet ouvert, en Wi-Fi si possible ; ensuite le navigateur le garde en cache. La caméra reste utilisable pendant ce temps.","Téléchargement des poids COCO-SSD (18,6 Mo)…","PREMIER TÉLÉCHARGEMENT : JUSQU'À ~2 MIN");
+  let model=null,lastModelError=null;
+  for(let attempt=1;attempt<=2&&!model;attempt++){
+   const dlStart=performance.now();
+   const progressTimer=setInterval(()=>{const sec=Math.round((performance.now()-dlStart)/1000);if(E.bootSubstate)E.bootSubstate.textContent=`Téléchargement des poids COCO-SSD (18,6 Mo)… ${sec} s écoulées (essai ${attempt}/2)`},1000);
+   const modelPromise=cocoSsd.load({base:"lite_mobilenet_v2"});
+   try{model=await withTimeout(modelPromise,90000,"Le modèle COCO-SSD Lite n'a pas répondu dans le budget de 90 s.")}
+   catch(e){lastModelError=e;diag("Téléchargement modèle lent/échoué","warning",`essai ${attempt} : `+e.message);if(attempt===1&&E.bootSubstate)E.bootSubstate.textContent="Premier essai trop lent : nouvel essai, le cache du navigateur aide…"}
+   finally{clearInterval(progressTimer)}
+  }
+  if(!model)throw lastModelError||new Error("Modèle COCO-SSD indisponible");
   bootStep("model","done");bootStep("warm","active");
-  boot("Échauffement du modèle rapide","Première inférence de contrôle sur une image vide. La caméra peut être préparée en parallèle.","Inférence de préparation…","BUDGET ÉCHAUFFEMENT : 3 S");
-  await withTimeout(model.detect(document.createElement("canvas"),5,.05),3000,"L'échauffement COCO-SSD dépasse 3 secondes.");
+  boot("Échauffement du modèle rapide","Première inférence de contrôle sur une image vide. La caméra peut être préparée en parallèle.","Inférence de préparation…","BUDGET ÉCHAUFFEMENT : 15 S");
+  await withTimeout(model.detect(document.createElement("canvas"),5,.05),15000,"L'échauffement COCO-SSD dépasse 15 secondes.");
   bootStep("warm","done");setFastReady(model,backend);diag("COCO-SSD prêt","success",`${(performance.now()-started).toFixed(0)} ms · ${backend}`);
-  S.loading=false;if(!S.forceFast&&(S.preferredEngine==="mediapipe"||S.preferredEngine==="auto"))startMediaPipeUpgrade(false);return true;
+  S.loading=false;diag("MediaPipe non lancé automatiquement (évite un second gros téléchargement) ; essai manuel possible dans les réglages");return true;
  }catch(err){
   S.loading=false;S.ready=false;S.bootError=true;E.bootLed.classList.remove("ready");E.engine.textContent="IA INDISPONIBLE";
   E.retry.classList.remove("hidden");E.fastBtn.classList.add("hidden");E.camera.disabled=false;
