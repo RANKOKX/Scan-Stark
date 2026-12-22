@@ -1,4 +1,4 @@
-# Scan Stark — V7
+# Scan Stark — V8
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -139,3 +139,12 @@ gratuit). Firestore (eur3, règles par utilisateur `users/{uid}/**`) sauvegarde
 les fiches d'appareils personnalisées, les échantillons d'apprentissage
 (empreintes visuelles, aucune image), l'historique et les réglages, puis les
 récupère à la connexion sur un autre appareil.
+
+## V8 — registre unique, rapport et prix estimés
+
+Chaque objet repéré reçoit un numéro unique permanent pour la session :
+s'il sort du champ puis repasse, il est ré-identifié (même type, taille et
+position proches, 2 min) et garde son numéro sans être recompté.
+Menu → Rapport des objets : meilleurs objets triés par probabilité,
+estimation de prix indicative par objet (`price-db.js`) et valeur totale
+estimée, copie du rapport, nouvelle session. Commande vocale « rapport ».

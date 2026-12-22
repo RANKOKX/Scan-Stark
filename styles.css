@@ -93,3 +93,11 @@
 #voiceBtn.listening{background:#7a1030;border:1px solid #ff5d8f!important;border-radius:10px;animation:voicePulse 1s infinite}
 @keyframes voicePulse{50%{box-shadow:0 0 18px #ff5d8f}}
 @media (max-width:820px){.dock-btn{width:62px}}
+
+/* V8 rapport + HUD futuriste */
+.report-total{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0;padding:12px;border:1px solid #62eaff66;background:linear-gradient(120deg,rgba(10,60,90,.65),rgba(4,20,38,.65));border-radius:12px}
+.report-total b{color:#aef3ff}
+.crosshair i{filter:drop-shadow(0 0 6px #62eaff)}
+.dock{box-shadow:0 0 24px rgba(42,190,255,.25),inset 0 0 18px rgba(42,190,255,.08)}
+.glass-panel{box-shadow:0 0 22px rgba(42,190,255,.14)}
+.scan-sweep{height:2px;background:linear-gradient(90deg,transparent,#7df3ff,transparent);box-shadow:0 0 18px #62eaff}
