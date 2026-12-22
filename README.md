@@ -1,6 +1,14 @@
-# Scan Stark — V8
+# Scan Stark — V9
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
+
+## Nouveautés V9 (nuit du 22 au 23 décembre 2026)
+
+- **Distance estimée plus crédible** : taille réelle typique par classe (personne 1,70 m, laptop 36 cm de large, téléphone 16 cm…) combinée à la fraction du cadre et à un champ de vision d'environ 70° sur le long côté. Affichée sur l'étiquette, la liste, la fiche cible, le rapport et à la voix (« à quelle distance », « le plus proche »). Lissée dans le temps ; reste une estimation, pas une mesure (pas de LiDAR dans le navigateur).
+- **Suivi plus stable** : association des détections sur la position prédite par la vitesse, vitesse et score lissés, zone morte anti-tremblement quand l'objet est immobile, piste conservée un peu plus longtemps en cas de perte brève.
+- **Alertes objets à risque** : couteau/ciseaux (tranchant), four/grille-pain (surface possiblement chaude), sèche-cheveux/micro-ondes (chauffant) → cadre orange, bandeau d'alerte avec distance, toast + vibration (1 fois par objet / 30 s). Coupable dans le menu ou à la voix.
+- **Mode nuit / contraste** (menu Caméra ou voix « mode nuit ») : image éclaircie et contrastée, HUD ambré, mémorisé. Bouton lampe torche : tentative via l'API caméra, refus honnête sur iOS Safari qui ne l'expose pas.
+- **Nouvelles commandes vocales** : distance, plus proche, objet le plus cher, dangers, mode nuit/jour, torche, alertes on/off.
 
 ## Pourquoi la V2 bloquait sur iPhone
 

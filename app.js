@@ -10,7 +10,7 @@ const E={
  clock:$("clock"),displayFps:$("displayFps"),inferFps:$("inferFps"),latency:$("latency"),
  engine:$("engineState"),viewMode:$("viewMode"),sourceSize:$("sourceSize"),backendReadout:$("backendReadout"),
  tracked:$("trackedList"),trackCount:$("trackCount"),focusName:$("focusName"),focusDesc:$("focusDescription"),
- focusCategory:$("focusCategory"),focusConfidence:$("focusConfidence"),deviceMini:$("deviceMini"),
+ focusCategory:$("focusCategory"),focusConfidence:$("focusConfidence"),focusDistance:$("focusDistance"),deviceMini:$("deviceMini"),
  pause:$("pauseBtn"),flip:$("flipBtn"),labels:$("labelsBtn"),capture:$("captureBtn"),
  fullscreen:$("fullscreenBtn"),importBtn:$("importBtn"),homeBtn:$("homeBtn"),deepBtn:$("deepBtn"),openDeepBtn:$("openDeepBtn"),deepLaunch:$("deepLaunch"),deepCancel:$("deepCancel"),deepQuery:$("deepQuery"),deepProgressWrap:$("deepProgressWrap"),deepBar:$("deepBar"),deepStatus:$("deepStatus"),deepCount:$("deepCount"),
  threshold:$("threshold"),thresholdText:$("thresholdText"),thresholdMini:$("thresholdMini"),
@@ -37,7 +37,10 @@ const S={
  tracks:[],nextId:1,registry:[],nextReg:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
  toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
  history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
- cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0
+ cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
+ night:(()=>{try{return localStorage.getItem("scan-night")==="1"}catch(e){return false}})(),
+ alerts:(()=>{try{return localStorage.getItem("scan-alerts")!=="0"}catch(e){return true}})(),
+ torch:false,riskAlerted:{}
 };
 const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
 try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
@@ -293,20 +296,107 @@ function startLoop(){stopLoop();S.running=true;const frame=now=>{
  };S.raf=requestAnimationFrame(frame)}
 function iou(a,b){const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[0]+a[2],b[0]+b[2]),y2=Math.min(a[1]+a[3],b[1]+b[3]);const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1),u=a[2]*a[3]+b[2]*b[3]-inter;return u?inter/u:0}
 function nonMaxSuppression(arr,threshold){const sorted=arr.slice().sort((a,b)=>b.score-a.score),out=[];while(sorted.length){const best=sorted.shift();out.push(best);for(let i=sorted.length-1;i>=0;i--)if(sorted[i].class===best.class&&iou(sorted[i].bbox,best.bbox)>threshold)sorted.splice(i,1)}return out}
+
+/* ===== V9 : distance estimée, alertes risque, mode nuit ===== */
+/* Taille réelle typique (mètres) et dimension utilisée : h = hauteur, w = largeur.
+   Distance = taille / (2 · tan(FOV/2) · fraction du cadre). FOV long côté ≈ 70°
+   (caméra arrière typique). Estimation indicative, pas une mesure. */
+const REAL_SIZE={
+"person":[1.7,"h"],"bicycle":[1.7,"w"],"car":[1.5,"h"],"motorcycle":[1.1,"h"],"bus":[3,"h"],
+"truck":[3.2,"h"],"boat":[2,"h"],"bench":[1.8,"w"],"cat":[.3,"h"],"dog":[.55,"h"],"horse":[1.6,"h"],
+"backpack":[.45,"h"],"umbrella":[1,"w"],"handbag":[.3,"h"],"suitcase":[.65,"h"],"bottle":[.23,"h"],
+"wine glass":[.2,"h"],"cup":[.1,"h"],"knife":[.25,"w"],"chair":[.9,"h"],"couch":[.85,"h"],
+"potted plant":[.5,"h"],"bed":[2.1,"w"],"dining table":[1.4,"w"],"toilet":[.75,"h"],"tv":[1.23,"w"],
+"laptop":[.36,"w"],"mouse":[.1,"w"],"remote":[.16,"h"],"keyboard":[.45,"w"],"cell phone":[.16,"h"],
+"microwave":[.5,"w"],"oven":[.6,"w"],"toaster":[.28,"w"],"sink":[.6,"w"],"refrigerator":[1.8,"h"],
+"book":[.25,"h"],"clock":[.3,"h"],"vase":[.3,"h"],"scissors":[.2,"w"],"teddy bear":[.4,"h"],
+"hair drier":[.25,"w"],"toothbrush":[.19,"w"],"sports ball":[.22,"h"],"skateboard":[.8,"w"],
+"tennis racket":[.68,"h"],"banana":[.18,"w"],"apple":[.08,"h"],"orange":[.08,"h"],"cake":[.25,"w"],
+"gaming controller":[.16,"w"],"game console":[.39,"h"],"virtual reality headset":[.2,"w"],
+"headphones":[.2,"h"],"smartwatch":[.045,"h"],"computer monitor":[.55,"w"],
+"desktop computer tower":[.45,"h"],"laptop computer":[.36,"w"],"computer keyboard":[.45,"w"],
+"computer mouse":[.1,"w"],"smartphone":[.16,"h"],"tablet computer":[.25,"h"],"printer":[.42,"w"],
+"speaker":[.25,"h"],"steering wheel":[.35,"h"],"lamp":[.5,"h"],"mirror":[.8,"h"],"door":[2.05,"h"],
+"gaming chair":[1.25,"h"],"desk":[1.4,"w"],"wardrobe":[2,"h"],"guitar":[1,"h"],"piano":[1.5,"w"],
+"coffee machine":[.35,"h"],"washing machine":[.85,"h"],"vacuum cleaner":[1.1,"h"],"ladder":[2,"h"],
+"helmet":[.28,"h"],"soccer ball":[.22,"h"],"tree":[6,"h"],"building":[15,"h"],"tent":[1.4,"h"]
+};
+function trackKey(t){return t.cls&&t.cls.startsWith("deep:")?t.cls.slice(5):t.cls}
+function estimateDistance(t){
+ const spec=REAL_SIZE[trackKey(t)],W=S.sourceW,H=S.sourceH;
+ if(!spec||!W||!H)return null;
+ const tanLong=Math.tan(70*Math.PI/360); // tan(35°)
+ let frac,tanHalf;
+ if(spec[1]==="h"){frac=t.box[3]/H;tanHalf=H>=W?tanLong:tanLong*H/W}
+ else{frac=t.box[2]/W;tanHalf=W>=H?tanLong:tanLong*W/H}
+ if(!(frac>.008))return null;
+ const d=spec[0]/(2*tanHalf*frac);
+ return Math.max(.15,Math.min(80,d));
+}
+function fmtDist(d){
+ if(d==null||!isFinite(d))return "";
+ if(d<1)return Math.round(d*100)+" cm";
+ if(d<10)return d.toFixed(1).replace(".",",")+" m";
+ return Math.round(d)+" m";
+}
+function distOf(t){return t.dist!=null?t.dist:estimateDistance(t)}
+const RISK={"knife":"objet tranchant","scissors":"objet tranchant","oven":"surface possiblement chaude",
+"toaster":"surface possiblement chaude","hair drier":"appareil chauffant","microwave":"appareil chauffant"};
+function riskOf(t){
+ const r=RISK[trackKey(t)];if(!r)return null;
+ return t.score>=(t.deepName?.15:.5)?r:null;
+}
+function checkRiskAlerts(){
+ const bar=$("alertBar");if(!bar)return;
+ if(!S.alerts){bar.classList.add("hidden");return}
+ const risky=S.tracks.filter(t=>t.alpha>.18&&riskOf(t)).sort((a,b)=>b.score-a.score);
+ if(!risky.length){bar.classList.add("hidden");return}
+ const t=risky[0],d=fmtDist(distOf(t));
+ bar.textContent="⚠ Attention : "+trackName(t)+" #"+(t.reg||t.id)+" ("+riskOf(t)+")"+(d?" à ≈ "+d:"");
+ bar.classList.remove("hidden");
+ const now=Date.now(),key=t.reg||t.id;
+ if(!S.riskAlerted[key]||now-S.riskAlerted[key]>30000){
+  S.riskAlerted[key]=now;
+  toast("⚠ "+trackName(t)+" repéré : "+riskOf(t)+".");
+  try{navigator.vibrate&&navigator.vibrate(70)}catch(e){}
+ }
+}
+function applyNight(){
+ document.body.classList.toggle("night",S.night);
+ const b=$("nightBtn");if(b)b.textContent=S.night?"☀　Mode jour (contraste normal)":"🌙　Mode nuit / contraste";
+ try{localStorage.setItem("scan-night",S.night?"1":"0")}catch(e){}
+}
+function applyAlerts(){
+ const b=$("alertsBtn");if(b)b.textContent=S.alerts?"⚠　Alertes objets à risque : activées":"⚠　Alertes objets à risque : coupées";
+ try{localStorage.setItem("scan-alerts",S.alerts?"1":"0")}catch(e){}
+ if(!S.alerts)$("alertBar")?.classList.add("hidden");
+}
+async function toggleTorch(){
+ const track=S.stream&&S.stream.getVideoTracks()[0];
+ const caps=track&&track.getCapabilities?track.getCapabilities():null;
+ if(!caps||!caps.torch){toast("Lampe torche non accessible depuis ce navigateur (limite iOS Safari). Le mode nuit renforce le contraste.",true);return}
+ try{await track.applyConstraints({advanced:[{torch:!S.torch}]});S.torch=!S.torch;toast("Lampe torche "+(S.torch?"allumée":"éteinte")+".")}
+ catch(e){toast("Lampe torche refusée par le navigateur.",true)}
+}
+$("nightBtn").addEventListener("click",()=>{S.night=!S.night;applyNight();closeModal();toast(S.night?"Mode nuit : contraste renforcé, HUD ambré.":"Mode jour : contraste normal.")});
+$("torchBtn").addEventListener("click",()=>{closeModal();toggleTorch()});
+$("alertsBtn").addEventListener("click",()=>{S.alerts=!S.alerts;applyAlerts();toast("Alertes objets à risque "+(S.alerts?"activées":"coupées")+".")});
+applyNight();applyAlerts();
 function updateTracks(preds,now){
  S.tracks.forEach(t=>t.matched=false);
  const assignments=[];
  for(const p of preds){
   let best=null,bs=0;
-  for(const t of S.tracks){if(t.matched||t.cls!==p.class)continue;const overlap=iou(t.box,p.bbox),dist=Math.hypot((t.box[0]+t.box[2]/2)-(p.bbox[0]+p.bbox[2]/2),(t.box[1]+t.box[3]/2)-(p.bbox[1]+p.bbox[3]/2));const metric=overlap+(dist<Math.max(t.box[2],t.box[3])*.55?.18:0);if(metric>bs){bs=metric;best=t}}
-  if(best&&bs>.13){const dt=Math.max(.03,(now-best.seen)/1000),old=best.box.slice(),motion=p.bbox.map((v,i)=>v-old[i]);best.velocity=motion.map(v=>Math.max(-900,Math.min(900,v/dt)));const cameraMotion=Math.hypot(best.velocity[0],best.velocity[1]);const alpha=Math.max(cameraMotion,S.cameraMotionLevel)>220?.68:.43;best.box=old.map((v,i)=>v*(1-alpha)+p.bbox[i]*alpha);best.score=p.score;best.seen=now;best.missed=0;best.alpha=1;best.matched=true;assignments.push(best)}
-  else{const t={id:S.nextId++,cls:p.class,box:p.bbox.slice(),velocity:[0,0,0,0],score:p.score,seen:now,missed:0,alpha:1,matched:true};assignRegistry(t,now);S.tracks.push(t);assignments.push(t)}
+  for(const t of S.tracks){if(t.matched||t.cls!==p.class)continue;const pdt=Math.min(.35,Math.max(0,(now-t.seen)/1000)),pb=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*pdt);const overlap=iou(pb,p.bbox),dist=Math.hypot((pb[0]+pb[2]/2)-(p.bbox[0]+p.bbox[2]/2),(pb[1]+pb[3]/2)-(p.bbox[1]+p.bbox[3]/2));const metric=overlap+(dist<Math.max(t.box[2],t.box[3])*.55?.18:0);if(metric>bs){bs=metric;best=t}}
+  if(best&&bs>.13){const dt=Math.max(.03,(now-best.seen)/1000),old=best.box.slice(),motion=p.bbox.map((v,i)=>v-old[i]);const rawVel=motion.map(v=>Math.max(-900,Math.min(900,v/dt)));best.velocity=best.velocity?best.velocity.map((v,i)=>v*.55+rawVel[i]*.45):rawVel;const cameraMotion=Math.hypot(best.velocity[0],best.velocity[1]);const alpha=Math.max(cameraMotion,S.cameraMotionLevel)>220?.68:.43;let nb=old.map((v,i)=>v*(1-alpha)+p.bbox[i]*alpha);const diag=Math.hypot(S.sourceW||1,S.sourceH||1),shift=Math.hypot((nb[0]+nb[2]/2)-(old[0]+old[2]/2),(nb[1]+nb[3]/2)-(old[1]+old[3]/2));if(shift<Math.max(2,diag*.004)&&Math.abs(nb[2]/old[2]-1)<.03&&Math.abs(nb[3]/old[3]-1)<.03)nb=old;best.box=nb;best.score=best.score*.55+p.score*.45;best.seen=now;best.missed=0;best.alpha=1;best.matched=true;const nd=estimateDistance(best);if(nd!=null)best.dist=best.dist!=null?best.dist*.6+nd*.4:nd;assignments.push(best)}
+  else{const t={id:S.nextId++,cls:p.class,box:p.bbox.slice(),velocity:[0,0,0,0],score:p.score,seen:now,missed:0,alpha:1,matched:true};t.dist=estimateDistance(t);assignRegistry(t,now);S.tracks.push(t);assignments.push(t)}
  }
- for(const t of S.tracks){if(!t.matched){t.missed++;t.alpha=Math.max(0,1-t.missed/5)}}
- S.tracks=S.tracks.filter(t=>t.missed<6);
+ for(const t of S.tracks){if(!t.matched){t.missed++;t.alpha=Math.max(0,1-t.missed/7)}}
+ S.tracks=S.tracks.filter(t=>t.missed<8);
  const moving=S.tracks.filter(t=>t.matched&&t.velocity);if(moving.length>=2){const xs=moving.map(t=>t.velocity[0]).sort((a,b)=>a-b),ys=moving.map(t=>t.velocity[1]).sort((a,b)=>a-b);S.cameraMotionLevel=Math.hypot(xs[Math.floor(xs.length/2)],ys[Math.floor(ys.length/2)])}else S.cameraMotionLevel*=.72;
  // Hystérésis : piste conservée plusieurs inférences manquées avant disparition.
  assignments.forEach(t=>{logDetection(t);touchRegistry(t,now)});
+ checkRiskAlerts();
 }
 function getRect(box){
  const r=E.canvas.getBoundingClientRect(),sw=S.sourceW,sh=S.sourceH;
@@ -319,7 +409,7 @@ function getRect(box){
 function draw(now){
  const ctx=E.canvas.getContext("2d"),r=E.canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
  for(const t of S.tracks){const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
- ctx.save();ctx.globalAlpha=a;const c="#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.locked===t.id?18:9;
+ ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.locked===t.id?18:9;
  // Cadre principal à coins.
  ctx.beginPath();ctx.moveTo(p.x,p.y+k);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+k,p.y);ctx.moveTo(p.x+p.w-k,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+k);ctx.moveTo(p.x+p.w,p.y+p.h-k);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-k,p.y+p.h);ctx.moveTo(p.x+k,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-k);ctx.stroke();
  // Volume pseudo-3D : décalage graphique indicatif, pas une profondeur mesurée.
@@ -332,7 +422,7 @@ function draw(now){
  drawOffscreen(ctx,r);
 }
 function drawLabel(ctx,t,p){
- const obj=byClass[t.cls],name=trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.reg||t.id}`,category=(t.deepCategory||obj?.category||"objet").toUpperCase(),conf=t.deepName?`${category} · SCAN PROFOND ${Math.round(t.score*100)}%`:t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}% · PROF. ESTIMÉE`;
+ const obj=byClass[t.cls],name=(riskOf(t)?"⚠ ":"")+trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.reg||t.id}`,category=(t.deepCategory||obj?.category||"objet").toUpperCase(),distTxt=fmtDist(distOf(t)),distPart=distTxt?` · ≈ ${distTxt}`:"";const conf=(t.deepName?`${category} · SCAN PROFOND ${Math.round(t.score*100)}%`:t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}%`)+distPart;
  ctx.font="600 11px Manrope";const w=Math.max(ctx.measureText(label).width,ctx.measureText(conf).width)+16,h=34;
  const x=Math.max(3,Math.min(p.x,rwidth()-w-3)),y=p.y-h-6>=4?p.y-h-6:Math.min(innerHeight-h-4,p.y+p.h+6);
  ctx.fillStyle="rgba(3,18,32,.91)";ctx.strokeStyle="#62eaffaa";ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(x,y,w,h,3);ctx.fill();ctx.stroke();
@@ -349,18 +439,19 @@ function drawOffscreen(ctx,r){
 function trackName(t){return t.deepName || t.learnedName || byClass[t.cls]?.name || t.cls}
 function renderTrackList(){
  const active=S.tracks.filter(t=>t.alpha>.15).sort((a,b)=>b.score-a.score).slice(0,12);
- E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.reg||t.id}</b><small>${esc(t.deepCategory||o?.category||"Objet")} · ${t.deepName?"scan profond":"confiance"} ${Math.round(t.score*100)} %</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
+ E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.reg||t.id}</b><small>${esc(t.deepCategory||o?.category||"Objet")} · ${t.deepName?"scan profond":"confiance"} ${Math.round(t.score*100)} %${fmtDist(distOf(t))?" · ≈ "+fmtDist(distOf(t)):""}</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
 }
 E.tracked.addEventListener("click",e=>{const b=e.target.closest("[data-track]");if(!b)return;S.locked=Number(b.dataset.track);renderTrackList();updateFocus()});
 E.canvas.addEventListener("click",e=>{const r=E.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let nearest=null,dist=Infinity;for(const t of S.tracks){const p=getRect(t.box),cx=p.x+p.w/2,cy=p.y+p.h/2,d=Math.hypot(x-cx,y-cy);if(x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h&&d<dist){nearest=t;dist=d}}if(nearest){S.locked=nearest.id;renderTrackList();updateFocus()}});
 function updateFocus(){
  let t=S.tracks.find(x=>x.id===S.locked);
  if(!t){let best=Infinity;for(const x of S.tracks){const p=getRect(x.box),d=Math.hypot(p.x+p.w/2-innerWidth/2,p.y+p.h/2-innerHeight/2);if(d<best){best=d;t=x}}}
- if(!t){E.focusName.textContent="Aucun objet ciblé";E.focusDesc.textContent="Placez un objet dans le viseur central pour afficher sa fiche descriptive.";E.focusCategory.textContent="CATÉGORIE —";E.focusConfidence.textContent="CONFIANCE —";return}
+ if(!t){E.focusName.textContent="Aucun objet ciblé";E.focusDesc.textContent="Placez un objet dans le viseur central pour afficher sa fiche descriptive.";E.focusCategory.textContent="CATÉGORIE —";E.focusConfidence.textContent="CONFIANCE —";if(E.focusDistance)E.focusDistance.textContent="DISTANCE ≈ —";return}
  const o=byClass[t.cls];E.focusName.textContent=trackName(t)+` #${t.reg||t.id}`;
  E.focusDesc.textContent=t.deepName?"Objet trouvé par le scan approfondi (vocabulaire ouvert). Score naturellement plus bas qu'en mode direct : vérifiez le cadre visuellement.":(o?.description||"Objet détecté par le modèle généraliste.");
  E.focusCategory.textContent=(t.deepCategory||o?.category||"OBJET").toUpperCase();
  E.focusConfidence.textContent=`${Math.round(t.score*100)} %`;
+ if(E.focusDistance){const fd=fmtDist(distOf(t));E.focusDistance.textContent=fd?"DISTANCE ≈ "+fd:"DISTANCE ≈ —"}
 }
 function resizeCanvas(){const r=E.canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.4);E.canvas.width=Math.max(1,Math.round(r.width*dpr));E.canvas.height=Math.max(1,Math.round(r.height*dpr));E.canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);draw(performance.now())}
 function setThreshold(v){S.threshold=Number(v)/100;E.thresholdText.textContent=v+" %";E.thresholdMini.textContent=v+"%"}
@@ -459,7 +550,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=8.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=9.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -532,7 +623,7 @@ function deepResult(m){
  S.tracks=kept.map(o=>({id:S.nextId++,cls:"deep:"+o.label,box:o.box,velocity:[0,0,0,0],
   score:o.score,seen:performance.now(),missed:0,alpha:1,matched:true,
   deepName:byQ[o.label]?.fr||o.label,deepCategory:byQ[o.label]?.cat||"Recherche libre"}));
- S.tracks.forEach(t=>assignRegistry(t,performance.now()));S.locked=S.tracks[0]?.id||null;
+ S.tracks.forEach(t=>{t.dist=estimateDistance(t);assignRegistry(t,performance.now())});S.locked=S.tracks[0]?.id||null;checkRiskAlerts();
  S.tracks.forEach(t=>logDetection(t));
  renderTrackList();updateFocus();
  E.trackCount.textContent=String(S.tracks.length).padStart(2,"0");$("objectsChipCount").textContent=S.tracks.length;
@@ -572,7 +663,9 @@ function describeScene(){
  if(!ts.length)return "Je ne vois aucun objet pour le moment. Vise une scène bien éclairée, ou lance le scan approfondi.";
  const counts={};ts.forEach(t=>{const n=trackName(t);counts[n]=(counts[n]||0)+1});
  const list=Object.entries(counts).slice(0,8).map(([n,c])=>c>1?c+" "+n:n).join(", ");
- return "Je vois "+ts.length+" objet"+(ts.length>1?"s":"")+" : "+list+".";
+ let extra="";const withDist=ts.map(t=>({t,d:distOf(t)})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d);
+ if(withDist.length)extra=" Le plus proche : "+trackName(withDist[0].t)+", à environ "+fmtDist(withDist[0].d)+".";
+ return "Je vois "+ts.length+" objet"+(ts.length>1?"s":"")+" : "+list+"."+extra;
 }
 function focusedTrack(){
  return S.tracks.find(t=>t.id===S.locked)||visibleTracks().slice().sort((x,y)=>
@@ -613,7 +706,8 @@ function handleVoice(raw){
    const t=focusedTrack();
    if(!t){say("Je ne cible aucun objet. Place un objet au centre du viseur.");return}
    const o=byClass[t.cls];
-   say("C'est "+trackName(t)+", "+positionOf(t)+", avec "+Math.round(t.score*100)+" pour cent de confiance."+(o?.description?" "+o.description:""));
+   const dtxt=fmtDist(distOf(t));
+   say("C'est "+trackName(t)+", "+positionOf(t)+(dtxt?", à environ "+dtxt:"")+", avec "+Math.round(t.score*100)+" pour cent de confiance."+(riskOf(t)?" Attention : "+riskOf(t)+".":"")+(o?.description?" "+o.description:""));
    return;
  }
  if(/ou est|ou se trouve|trouve/.test(q)){
@@ -628,12 +722,38 @@ function handleVoice(raw){
  if(/apprends|apprentissage/.test(q)){openModal("learnModal");say("Voici l'apprentissage. Choisis ton appareil et capture plusieurs angles.");return}
  if(/mes appareils|appareils connus/.test(q)){openModal("devicesModal");say("Voici tes appareils connus. Leur statut reste à connecter.");return}
  if(/rapport|combien ca vaut|valeur|prix/.test(q)){openModal("reportModal");const r=registryTotals();say("Rapport : "+r.count+" objet"+(r.count>1?"s":"")+" unique"+(r.count>1?"s":"")+" repéré"+(r.count>1?"s":"")+", valeur totale estimée environ "+r.mid.toLocaleString("fr-FR")+" euros. Détail à l'écran.");return}
+ if(/plus proche/.test(q)){
+   const rows=visibleTracks().map(t=>({t,d:distOf(t)})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d);
+   if(!rows.length){say("Je ne peux pas estimer de distance pour le moment.");return}
+   S.locked=rows[0].t.id;renderTrackList();updateFocus();
+   say("Le plus proche, c'est "+trackName(rows[0].t)+", à environ "+fmtDist(rows[0].d)+", "+positionOf(rows[0].t)+". Je l'ai ciblé.");return;
+ }
+ if(/distance|a combien de metres|loin/.test(q)){
+   const t=findTrack(heard)||focusedTrack();
+   if(!t){say("Je ne cible aucun objet. Place un objet au centre du viseur.");return}
+   const dtxt=fmtDist(distOf(t));
+   say(dtxt?trackName(t)+" est à environ "+dtxt+". C'est une estimation d'après sa taille dans l'image.":"Je ne connais pas la taille réelle de "+trackName(t)+", je ne peux pas estimer sa distance.");return;
+ }
+ if(/plus cher|plus de valeur|objet.*valeur/.test(q)){
+   const rows=S.registry.filter(r=>r.price).sort((a,b)=>(b.price[0]+b.price[1])-(a.price[0]+a.price[1]));
+   if(!rows.length){say("Aucun objet estimé pour le moment. Scanne une pièce, puis demande le rapport.");return}
+   say("L'objet le plus cher repéré : "+rows[0].name+" numéro "+rows[0].reg+", estimé "+fmtPrice(rows[0].price)+".");return;
+ }
+ if(/danger|risque|attention/.test(q)){
+   const risky=visibleTracks().filter(t=>riskOf(t));
+   say(risky.length?"Attention : "+risky.map(t=>trackName(t)+" ("+riskOf(t)+")"+(fmtDist(distOf(t))?", à environ "+fmtDist(distOf(t)):"")).join(", ")+".":"Aucun objet à risque détecté en ce moment.");return;
+ }
+ if(/mode nuit|contraste/.test(q)){S.night=true;applyNight();say("Mode nuit activé : contraste renforcé.");return}
+ if(/mode jour/.test(q)){S.night=false;applyNight();say("Mode jour : contraste normal.");return}
+ if(/torche|allume la lampe|eteins la lampe/.test(q)){toggleTorch();return}
+ if(/desactive les alertes|coupe les alertes/.test(q)){S.alerts=false;applyAlerts();say("Alertes objets à risque coupées.");return}
+ if(/active les alertes|remets les alertes/.test(q)){S.alerts=true;applyAlerts();say("Alertes objets à risque activées.");return}
  if(/historique/.test(q)){openModal("historyModal");say("Voici ton historique local.");return}
  if(/base d objets|bibliotheque/.test(q)){openModal("databaseModal");say("Voici la base des 80 objets du mode direct.");return}
  if(/reglages|parametres/.test(q)){openModal("settingsModal");say("Voici les réglages.");return}
  if(/menu/.test(q)){openModal("menuModal");say("Voici le menu.");return}
  if(/bonjour|salut|qui es tu/.test(q)){say("Bonjour Gabriel. Je suis Scan Stark, ton assistant visuel local. Demande-moi ce que je vois, ou lance le scan approfondi.");return}
- if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, où est le clavier, lance le scan approfondi, prends une photo, ou apprends cet objet.");return}
+ if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, à quelle distance, le plus proche, où est le clavier, lance le scan approfondi, mode nuit, dangers, prends une photo, ou apprends cet objet.");return}
  const t=findTrack(heard);
  if(t){S.locked=t.id;renderTrackList();updateFocus();say("Oui, je vois "+trackName(t)+", "+positionOf(t)+", à "+Math.round(t.score*100)+" pour cent.");return}
  say("Je n'ai pas compris. Essaie : qu'est-ce que tu vois, c'est quoi ça, ou lance le scan approfondi.");
@@ -716,13 +836,14 @@ function assignRegistry(t,now){
  if(best&&bs>.42){t.reg=best.reg;best.last=now;best.box=t.box.slice();best.area=area;
   best.best=Math.max(best.best,t.score);best.seenCount++;best.name=trackName(t);return best}
  const entry={reg:S.nextReg++,key,cls:t.cls,name:trackName(t),category:t.deepCategory||byClass[t.cls]?.category||"Objet",
-  first:now,last:now,best:t.score,box:t.box.slice(),area,seenCount:1,price:priceFor(t)};
+  first:now,last:now,best:t.score,box:t.box.slice(),area,seenCount:1,price:priceFor(t),dist:t.dist!=null?t.dist:null};
  S.registry.push(entry);t.reg=entry.reg;return entry;
 }
 function touchRegistry(t,now){
  const r=S.registry.find(x=>x.reg===t.reg);if(!r)return;
  r.last=now;r.box=t.box.slice();r.area=Math.max(1,t.box[2]*t.box[3]);
  r.best=Math.max(r.best,t.score);r.name=trackName(t);
+ if(t.dist!=null)r.dist=t.dist;
  if(!r.price)r.price=priceFor(t);
 }
 function registryTotals(){
@@ -736,14 +857,14 @@ function renderReport(){
  $("reportCount").textContent=tot.count+" objet"+(tot.count>1?"s":"")+" unique"+(tot.count>1?"s":"")+" · "+tot.priced+" estimé"+(tot.priced>1?"s":"");
  $("reportValue").textContent=tot.priced?("Valeur estimée : ≈ "+tot.lo.toLocaleString("fr-FR")+" – "+tot.hi.toLocaleString("fr-FR")+" €"):"Valeur estimée : —";
  $("reportResults").innerHTML=rows.map(r=>
-  `<div class="db-row"><span class="db-icon">#${r.reg}</span><span class="db-main"><b>${esc(r.name)}</b><small>${esc(r.category)} · vu ${r.seenCount} fois · ${fmtPrice(r.price)}</small></span><span class="track-score">${Math.round(r.best*100)}%</span></div>`
+  `<div class="db-row"><span class="db-icon">#${r.reg}</span><span class="db-main"><b>${esc(r.name)}</b><small>${esc(r.category)} · vu ${r.seenCount} fois · ${fmtPrice(r.price)}${fmtDist(r.dist)?" · ≈ "+fmtDist(r.dist):""}</small></span><span class="track-score">${Math.round(r.best*100)}%</span></div>`
  ).join("")||'<div class="empty">⌖<small>Aucun objet repéré pour le moment. Scanne une pièce !</small></div>';
 }
 $("reportCopy").addEventListener("click",async()=>{
  const tot=registryTotals();
  const lines=["SCAN STARK — RAPPORT DE SCAN",new Date().toLocaleString("fr-FR"),
   tot.count+" objets uniques, valeur estimée ≈ "+tot.lo.toLocaleString("fr-FR")+" – "+tot.hi.toLocaleString("fr-FR")+" €","",
-  ...S.registry.slice().sort((x,y)=>y.best-x.best).map(r=>"#"+r.reg+" "+r.name+" — probabilité "+Math.round(r.best*100)+"% — "+fmtPrice(r.price))];
+  ...S.registry.slice().sort((x,y)=>y.best-x.best).map(r=>"#"+r.reg+" "+r.name+" — probabilité "+Math.round(r.best*100)+"% — "+fmtPrice(r.price)+(fmtDist(r.dist)?" — ≈ "+fmtDist(r.dist):""))];
  try{await navigator.clipboard.writeText(lines.join("\n"));toast("Rapport copié.")}
  catch(e){toast("Copie indisponible sur ce navigateur.",true)}
 });
