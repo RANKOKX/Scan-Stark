@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V2</title>
+<title>Scan Stark — V3</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=2.0">
-<script defer src="objects-db.js?v=2.0"></script>
-<script defer src="devices-db.js?v=2.0"></script>
-<script defer src="learning.js?v=2.0"></script>
-<script defer src="app.js?v=2.0"></script>
+<link rel="stylesheet" href="styles.css?v=3.0">
+<script defer src="objects-db.js?v=3.0"></script>
+<script defer src="devices-db.js?v=3.0"></script>
+<script defer src="learning.js?v=3.0"></script>
+<script defer src="app.js?v=3.0"></script>
 </head>
 <body>
 <main id="app">
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V2</span></h1></div><span class="version">V2.0</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V3</span></h1></div><span class="version">V3.0</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -29,7 +29,7 @@
     <div class="boot-panel">
       <div class="panel-top"><span>INITIALISATION DU SYSTÈME</span><span class="boot-led" id="bootLed"></span></div>
       <div class="boot-title"><strong id="bootTitle">Préparation du moteur de vision</strong><span id="elapsed">00:00</span></div>
-      <p id="bootMessage" class="boot-message">Chargement des bibliothèques nécessaires…</p>
+      <p id="bootMessage" class="boot-message">Préparation du modèle rapide…</p><div class="boot-live"><span class="live-dot"></span><span id="bootSubstate">Préparation du démarrage</span><span id="bootBudget">BUDGET INITIAL : 25 S</span></div>
       <div class="steps" id="bootSteps">
         <div class="step" data-step="libs"><i></i><span>Bibliothèques chargées</span><small>EN ATTENTE</small></div>
         <div class="step" data-step="model"><i></i><span>Modèle téléchargé</span><small>EN ATTENTE</small></div>
@@ -40,21 +40,22 @@
       <div class="boot-meta"><span id="modelMeta">Modèle : COCO-SSD Lite MobileNet V2</span><span id="backendMeta">Backend : détection en cours</span></div>
       <div class="boot-actions">
         <button id="cameraBtn" class="primary"><span>⌁</span> ACTIVER LA CAMÉRA <b>↗</b></button>
-        <button id="retryBtn" class="outline hidden">↻ RÉESSAYER LE CHARGEMENT</button>
+        <button id="retryBtn" class="outline hidden">↻ RÉESSAYER LE CHARGEMENT</button><button id="fastBtn" class="outline hidden">⚡ PASSER AU MODÈLE RAPIDE</button><button id="diagnosticsBtn" class="outline">⌁ JOURNAL DIAGNOSTIC</button>
         <button id="imageBtn" class="secondary">▧　IMPORTER UNE IMAGE</button>
         <input id="fileInput" type="file" accept="image/*" hidden>
       </div>
-      <div class="boot-help" id="bootHelp">Le premier téléchargement peut prendre quelques dizaines de secondes. Le navigateur pourra conserver le modèle en cache pour les prochains lancements.</div>
+      <div class="boot-help" id="bootHelp">Le modèle rapide est chargé en premier. Si une amélioration optionnelle prend trop longtemps, Scan Stark conserve automatiquement le moteur rapide.</div>
     </div>
   </div>
   <footer class="home-footer"><span>SCAN STARK / INTERFACE 02</span><span>HTTPS REQUIS POUR LA CAMÉRA · MODE IMAGE DISPONIBLE</span></footer>
 </section>
 
 <section id="workspace" class="workspace hidden">
+  <div id="upgradeBanner" class="upgrade-banner hidden"><span id="upgradeStatus">Chargement du moteur…</span><button id="upgradeFastWorkspaceBtn">PASSER AU MODÈLE RAPIDE</button><button id="retryWorkspaceBtn" class="hidden">RÉESSAYER LE MODÈLE RAPIDE</button></div>
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V2</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V3</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -131,11 +132,16 @@
     <div id="learnedList" class="learned-list"></div>
     <p class="modal-note">La reconnaissance personnalisée reste expérimentale et s'active seulement après chargement du module d'empreintes MobileNet.</p>
   </section>
-  <section id="settingsModal" class="modal hidden">
+  <section id="diagnosticsModal" class="modal hidden">
+<div class="modal-head"><div><small>OUTILS DE DÉBOGAGE / LOCAL</small><h2>Journal diagnostic</h2></div><button class="close-modal">×</button></div>
+<p class="modal-intro">Les dernières étapes, durées et erreurs de chargement sont conservées sur cet appareil. Aucune image ni vidéo n'est journalisée.</p>
+<div class="diagnostic-actions"><button id="copyDiagnostics">COPIER LE JOURNAL</button><button id="clearDiagnostics">EFFACER</button></div>
+<pre id="diagnosticLog" class="diagnostic-log">Aucun événement pour le moment.</pre></section>
+<section id="settingsModal" class="modal hidden">
     <div class="modal-head"><div><small>PARAMÈTRES SYSTÈME</small><h2>Réglages & historique</h2></div><button class="close-modal">×</button></div>
     <div class="settings-grid">
       <button data-open="historyModal">◷　Historique local</button><button data-open="learnModal">✳　Apprendre un objet</button>
-      <button data-open="databaseModal">⌕　Base d'objets</button><button data-open="devicesModal">▣　Appareils connus</button>
+      <button data-open="databaseModal">⌕　Base d'objets</button><button data-open="devicesModal">▣　Appareils connus</button><button id="retryMediaPipeBtn">↻　Réessayer MediaPipe</button><button id="useFastModelBtn">⚡　Utiliser COCO-SSD rapide</button><button id="openDiagnosticsBtn">⌁　Journal diagnostic</button>
     </div>
     <p class="modal-note">Aucune image n'est enregistrée automatiquement. L'historique conserve uniquement des libellés, heures et scores de confiance sur cet appareil.</p>
   </section>

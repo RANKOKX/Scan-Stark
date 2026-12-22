@@ -4,8 +4,8 @@ const $=id=>document.getElementById(id);
 if(!CanvasRenderingContext2D.prototype.roundRect){CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){const q=Math.min(r,w/2,h/2);this.beginPath();this.moveTo(x+q,y);this.arcTo(x+w,y,x+w,y+h,q);this.arcTo(x+w,y+h,x,y+h,q);this.arcTo(x,y+h,x,y,q);this.arcTo(x,y,x+w,y,q);this.closePath();return this}}
 const E={
  home:$("home"),work:$("workspace"),video:$("video"),photo:$("photo"),canvas:$("hud"),
- camera:$("cameraBtn"),retry:$("retryBtn"),imageBtn:$("imageBtn"),file:$("fileInput"),
- bootTitle:$("bootTitle"),bootMsg:$("bootMessage"),elapsed:$("elapsed"),bootLed:$("bootLed"),
+ camera:$("cameraBtn"),retry:$("retryBtn"),fastBtn:$("fastBtn"),diagnosticsBtn:$("diagnosticsBtn"),imageBtn:$("imageBtn"),file:$("fileInput"),
+ bootTitle:$("bootTitle"),bootMsg:$("bootMessage"),bootSubstate:$("bootSubstate"),bootBudget:$("bootBudget"),elapsed:$("elapsed"),bootLed:$("bootLed"),
  modelMeta:$("modelMeta"),backendMeta:$("backendMeta"),steps:$("bootSteps"),
  clock:$("clock"),displayFps:$("displayFps"),inferFps:$("inferFps"),latency:$("latency"),
  engine:$("engineState"),viewMode:$("viewMode"),sourceSize:$("sourceSize"),backendReadout:$("backendReadout"),
@@ -19,7 +19,10 @@ const E={
  deviceResults:$("deviceResults"),historyStats:$("historyStats"),historyResults:$("historyResults"),
  clearHistory:$("clearHistory"),learnDevice:$("learnDevice"),learnCount:$("learnCount"),
  learnStatus:$("learnStatus"),learnSimilarity:$("learnSimilarity"),captureSample:$("captureSample"),
- exportLearn:$("exportLearn"),importLearn:$("importLearn"),learnFile:$("learnFile"),createLearnObject:$("createLearnObject"),learnedList:$("learnedList")
+ exportLearn:$("exportLearn"),importLearn:$("importLearn"),learnFile:$("learnFile"),createLearnObject:$("createLearnObject"),learnedList:$("learnedList"),
+ diagnosticsLog:$("diagnosticLog"),copyDiagnostics:$("copyDiagnostics"),clearDiagnostics:$("clearDiagnostics"),
+ openDiagnosticsBtn:$("openDiagnosticsBtn"),retryMediaPipeBtn:$("retryMediaPipeBtn"),useFastModelBtn:$("useFastModelBtn"),
+ upgradeBanner:$("upgradeBanner"),upgradeStatus:$("upgradeStatus"),upgradeFastWorkspaceBtn:$("upgradeFastWorkspaceBtn"),retryWorkspaceBtn:$("retryWorkspaceBtn")
 };
 const cfg={
  eco:{width:480,interval:430,max:12,label:"Analyse 480 px · cadence éco"},
@@ -27,13 +30,14 @@ const cfg={
  precise:{width:800,interval:180,max:25,label:"Analyse 800 px · cadence précise"}
 };
 const S={
- model:null,engineType:"mediapipe",modelName:"MediaPipe EfficientDet-Lite0",backend:"—",ready:false,loading:false,
+ model:null,engineType:"coco",modelName:"COCO-SSD Lite MobileNet V2",backend:"—",ready:false,loading:false,upgrading:false,upgradeCancelled:false,upgradeToken:0,forceFast:false,
+ preferredEngine:(()=>{try{return localStorage.getItem("scan-engine-preference")||"auto"}catch(e){return"auto"}})(),
  stream:null,facing:"environment",running:false,paused:false,imageMode:false,labels:true,
  threshold:.45,quality:(()=>{try{const q=localStorage.getItem("scan-quality");return cfg[q]?q:"balanced"}catch(e){return "balanced"}})(),raf:0,busy:false,lastInfer:0,pauseTimer:0,
  tracks:[],nextId:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
  toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
  history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
- cameraPending:false,bootError:false,modelStart:0,classifying:false
+ cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0
 };
 const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
 try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
@@ -42,96 +46,160 @@ const fmtTime=ms=>`${String(Math.floor(ms/60000)).padStart(2,"0")}:${String(Math
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(msg,error=false){E.toast.textContent=msg;E.toast.classList.toggle("error",error);E.toast.classList.add("show");clearTimeout(S.toastTimer);S.toastTimer=setTimeout(()=>E.toast.classList.remove("show"),4200)}
 function bootStep(key,status){const row=E.steps.querySelector(`[data-step="${key}"]`);if(!row)return;row.classList.remove("done","active");if(status==="done")row.classList.add("done");if(status==="active")row.classList.add("active");row.querySelector("small").textContent=status==="done"?"TERMINÉ":status==="active"?"EN COURS":"EN ATTENTE"}
-function boot(title,msg){E.bootTitle.textContent=title;E.bootMsg.textContent=msg}
-function addScript(url){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=url;s.async=true;s.onload=()=>resolve(url);s.onerror=()=>{s.remove();reject(new Error("Chargement impossible : "+url))};document.head.appendChild(s)})}
+function diag(message,level="info",extra=""){
+ const row={time:new Date().toISOString(),elapsed:Math.round(performance.now()-S.loadStartedAt),level,message:String(message),extra:String(extra||"")};
+ S.diagnostics.push(row);S.diagnostics=S.diagnostics.slice(-80);
+ try{localStorage.setItem("scan-diagnostics",JSON.stringify(S.diagnostics))}catch(e){}
+ if(E.diagnosticsLog)renderDiagnostics();
+}
+function renderDiagnostics(){
+ if(!E.diagnosticsLog)return;
+ E.diagnosticsLog.textContent=S.diagnostics.slice(-60).map(x=>`${x.time.slice(11,19)} +${(x.elapsed/1000).toFixed(1)}s [${x.level.toUpperCase()}] ${x.message}${x.extra?" — "+x.extra:""}`).join("\n")||"Aucun événement pour le moment.";
+ E.diagnosticsLog.scrollTop=E.diagnosticsLog.scrollHeight;
+}
+function boot(title,msg,substate="",budget=""){
+ E.bootTitle.textContent=title;E.bootMsg.textContent=msg;
+ if((S.upgrading||S.loading||S.bootError)&&E.upgradeBanner){
+  E.upgradeBanner.classList.remove("hidden");E.upgradeStatus.textContent=substate||title;
+  E.retryWorkspaceBtn.classList.toggle("hidden",!S.bootError);
+  E.upgradeFastWorkspaceBtn.classList.toggle("hidden",S.bootError);
+ }else if(E.upgradeBanner)E.upgradeBanner.classList.add("hidden");
+ if(E.bootSubstate)E.bootSubstate.textContent=substate||title;
+ if(E.bootBudget)E.bootBudget.textContent=budget;
+ diag(substate||title,"info",budget);
+}
+function bootStep(key,status){const row=E.steps.querySelector(`[data-step="${key}"]`);if(!row)return;row.classList.remove("done","active");if(status==="done")row.classList.add("done");if(status==="active")row.classList.add("active");row.querySelector("small").textContent=status==="done"?"TERMINÉ":status==="active"?"EN COURS":"EN ATTENTE"}
+function addScript(url,timeoutMs=4200){
+ return new Promise((resolve,reject)=>{
+  const s=document.createElement("script");let settled=false;
+  const timer=setTimeout(()=>{if(settled)return;settled=true;s.remove();reject(new Error("Délai CDN dépassé ("+timeoutMs+" ms) : "+url))},timeoutMs);
+  s.src=url;s.async=true;s.onload=()=>{if(settled)return;settled=true;clearTimeout(timer);resolve(url)};
+  s.onerror=()=>{if(settled)return;settled=true;clearTimeout(timer);s.remove();reject(new Error("CDN inaccessible : "+url))};
+  document.head.appendChild(s);
+ });
+}
 function withTimeout(promise,ms,message){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(timer))}
-async function loadAny(urls,globalName){if(window[globalName])return "déjà chargé";let last;for(const url of urls){try{const loaded=await addScript(url);if(window[globalName])return loaded;throw new Error("Bibliothèque non exposée")}catch(e){last=e}}throw last||new Error("CDN indisponible")}
+async function loadAny(urls,globalName,perCdnMs=4200){
+ if(window[globalName])return "déjà chargé";let last;
+ for(const url of urls){
+  try{const loaded=await addScript(url,perCdnMs);if(window[globalName])return loaded;throw new Error("Bibliothèque non exposée après chargement")}
+  catch(e){last=e;diag("CDN échoué","warning",e.message);if(E.bootSubstate)E.bootSubstate.textContent="CDN de secours pour "+globalName+"…"}
+ }
+ throw last||new Error("CDN indisponible");
+}
 const CDN={
  tf:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js","https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js"],
  coco:["https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js","https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"],
  wasm:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js","https://unpkg.com/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js"],
  mobile:["https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js","https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"]
 };
-async function loadPlugin(urls){
- let last;for(const url of urls){try{await addScript(url);return url}catch(e){last=e}}throw last||new Error("Plugin indisponible")
+async function chooseFastBackend(){
+ boot("Préparation du moteur TensorFlow.js","TensorFlow.js sélectionne automatiquement le backend pris en charge par ce navigateur (WebGL si disponible, sinon CPU).","Initialisation du backend automatique…","BUDGET BACKEND : 2,5 S");
+ await withTimeout(tf.ready(),2500,"Le backend TensorFlow.js n'a pas répondu en 2,5 secondes.");
+ const backend=tf.getBackend();
+ if(!backend)throw new Error("TensorFlow.js n'a annoncé aucun backend actif.");
+ return backend.toUpperCase();
 }
-async function chooseBackend(){
- const attempts=[];
- // WebGPU est essayé uniquement si l'API est présente ET que le backend TFJS se charge.
- if(navigator.gpu){try{
-   await withTimeout(loadPlugin(["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js","https://unpkg.com/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js"]),15000,"Délai WebGPU dépassé.");
-   if(tf.findBackend("webgpu")){await tf.setBackend("webgpu");await tf.ready();return "WebGPU"}
- }catch(e){attempts.push("WebGPU indisponible")}}
- try{if(tf.findBackend("webgl")){await tf.setBackend("webgl");await tf.ready();return "WebGL"}}catch(e){attempts.push("WebGL indisponible")}
- try{
-  const wasmScript=await withTimeout(loadPlugin(CDN.wasm),20000,"Délai WASM dépassé.");
-  if(tf.findBackend("wasm")){if(tf.wasm?.setWasmPaths)tf.wasm.setWasmPaths(wasmScript.slice(0,wasmScript.lastIndexOf("/")+1));await tf.setBackend("wasm");await tf.ready();return "WASM"}
- }catch(e){attempts.push("WASM indisponible")}
- try{await tf.setBackend("cpu");await tf.ready();return "CPU"}catch(e){throw new Error("Aucun moteur d'exécution disponible : "+attempts.join(", "))}
+function rememberEngine(engine){S.preferredEngine=engine;try{localStorage.setItem("scan-engine-preference",engine)}catch(e){}}
+function setFastReady(model,backend){
+ S.model=model;S.engineType="coco";S.modelName="COCO-SSD Lite MobileNet V2";S.backend=backend;S.ready=true;S.bootError=false;
+ E.bootLed.classList.add("ready");E.camera.disabled=false;E.modelMeta.textContent="Modèle : "+S.modelName;E.backendMeta.textContent="Backend : "+backend;E.backendReadout.textContent=backend.toUpperCase();
+ E.bootTitle.textContent="Détection prête";E.engine.textContent="IA PRÊTE";E.retry.classList.add("hidden");E.fastBtn.classList.add("hidden");E.upgradeBanner.classList.add("hidden");E.camera.textContent="⌁  ACTIVER LA CAMÉRA";
+ bootStep("libs","done");bootStep("model","done");bootStep("backend","done");bootStep("warm","done");
+ boot("Moteur rapide opérationnel","La détection peut commencer. MediaPipe sera testé séparément en arrière-plan, sans bloquer la caméra.","COCO-SSD Lite prêt · caméra disponible","MODÈLE RAPIDE ACTIF");
+ if(S.imageMode){startLoop();toast("Moteur prêt : analyse de l'image importée démarrée.")}
+ else if(S.cameraPending&&S.stream){S.cameraPending=false;startLoop();toast("Caméra et moteur rapide prêts.")}
 }
-async function loadModel(){
- if(S.loading)return;S.loading=true;S.bootError=false;S.modelStart=performance.now();E.retry.classList.add("hidden");E.camera.disabled=false;E.camera.innerHTML="⌁  ACTIVER LA CAMÉRA (IA EN CHARGEMENT)";
- ["libs","model","backend","warm"].forEach(k=>bootStep(k,"wait"));bootStep("camera",S.cameraReady?"done":"wait");
+async function loadFastModel(){
+ if(S.ready)return true;if(S.loading)return false;
+ const started=performance.now();S.loadStartedAt=started;S.modelStart=started;S.loading=true;S.bootError=false;
+ E.retry.classList.add("hidden");E.fastBtn.classList.remove("hidden");E.fastBtn.textContent="⚡ PASSER AU MODÈLE RAPIDE";E.camera.disabled=false;
+ ["libs","model","backend","warm"].forEach(k=>bootStep(k,"wait"));bootStep("libs","active");
+ boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont chargés en parallèle depuis deux CDN. Le délai de chaque CDN est borné.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 9,5 S MAX");
+ diag("Démarrage du modèle rapide");
  try{
-  try{
-   bootStep("libs","active");boot("Chargement des bibliothèques…","Essai de MediaPipe Tasks Vision depuis jsDelivr, puis CDN de secours.");
-  let mp=null,lastError=null;
-  for(const url of [
-   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs",
-   "https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs"
-  ]){try{mp=await withTimeout(import(url),30000,"Délai dépassé pendant le chargement de MediaPipe.");break}catch(e){lastError=e}}
-  if(mp?.FilesetResolver&&mp?.ObjectDetector){
-   bootStep("libs","done");bootStep("model","active");boot("Téléchargement du modèle…","MediaPipe EfficientDet-Lite0 · environ 7 Mo de modèle Float16, hors runtime WebAssembly.");
-   let vision,lastWasmError;
-   for(const wasmPath of ["https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm","https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm"]){try{vision=await withTimeout(mp.FilesetResolver.forVisionTasks(wasmPath),35000,"Délai du runtime WebAssembly dépassé.");break}catch(e){lastWasmError=e}}
-   if(!vision)throw lastWasmError||new Error("Runtime WebAssembly MediaPipe indisponible");
-   const modelGpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-   const modelCpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite";
-   let detector,delegate="GPU";
-   try{
-    const gpuLoad=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelGpu,delegate:"GPU"},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
-    try{detector=await withTimeout(gpuLoad,65000,"Délai dépassé pendant l'initialisation GPU.")}
-    catch(timeoutError){gpuLoad.then(d=>d.close?.()).catch(()=>{});throw timeoutError}
-   }catch(gpuError){
-    delegate="CPU";
-    const cpuLoad=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelCpu},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
-    try{detector=await withTimeout(cpuLoad,65000,"Délai dépassé pendant l'initialisation CPU.")}
-    catch(timeoutError){cpuLoad.then(d=>d.close?.()).catch(()=>{});throw timeoutError}
-   }
-   S.model=detector;S.engineType="mediapipe";S.modelName="MediaPipe EfficientDet-Lite0";S.backend=delegate==="GPU"?"GPU (délégué MediaPipe / WebGL)":"CPU (runtime WebAssembly)";
-   bootStep("model","done");bootStep("backend","done");E.backendMeta.textContent="Backend : "+S.backend;E.backendReadout.textContent=delegate;
-   bootStep("warm","active");boot("Échauffement du moteur…","Première inférence de préparation du détecteur.");
-   const c=document.createElement("canvas");c.width=256;c.height=256;
-   await detector.setOptions({runningMode:"IMAGE"});detector.detect(c);await detector.setOptions({runningMode:"VIDEO"});
-   bootStep("warm","done");
-  }else{
-   throw lastError||new Error("MediaPipe n'a pas exposé son détecteur.");
-  }
- }catch(primaryError){
-  console.warn("MediaPipe indisponible, repli COCO-SSD",primaryError);
-  bootStep("libs","active");boot("Activation du modèle de secours…","MediaPipe n'a pas démarré. Chargement de TensorFlow.js + COCO-SSD.");
-  await withTimeout(Promise.all([loadAny(CDN.tf,"tf"),loadAny(CDN.coco,"cocoSsd")]),45000,"Délai dépassé pendant le chargement des bibliothèques de secours.");bootStep("libs","done");
-  bootStep("model","active");boot("Téléchargement du modèle de secours…","COCO-SSD Lite MobileNet V2 · modèle généraliste 80 classes.");
-  let detector,modelName="COCO-SSD Lite MobileNet V2";
-  try{detector=await Promise.race([cocoSsd.load({base:"lite_mobilenet_v2"}),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Délai dépassé pour COCO-SSD Lite.")),65000))])}
-  catch(e){detector=await cocoSsd.load({base:"mobilenet_v2"});modelName="COCO-SSD MobileNet V2 (repli)"}
-  S.model=detector;S.engineType="coco";S.modelName=modelName;bootStep("model","done");
-  bootStep("backend","active");S.backend=await chooseBackend();bootStep("backend","done");
-  E.backendMeta.textContent="Backend : "+S.backend;E.backendReadout.textContent=S.backend.toUpperCase();
-  bootStep("warm","active");boot("Échauffement du moteur…","Première inférence de préparation.");
-  const c=document.createElement("canvas");c.width=256;c.height=256;await detector.detect(c,5,.05);bootStep("warm","done");
- }
- S.ready=true;E.bootLed.classList.add("ready");E.camera.disabled=false;E.modelMeta.textContent="Modèle : "+S.modelName;
- E.bootTitle.textContent="Système de vision prêt";boot("Moteur opérationnel",`Modèle : ${S.modelName}. Backend : ${S.backend}. Préparation : ${fmtTime(performance.now()-S.modelStart)}. Le navigateur peut conserver les ressources en cache.`);
- E.retry.classList.add("hidden");E.camera.textContent="⌁  ACTIVER LA CAMÉRA";E.engine.textContent="IA PRÊTE";
- if(S.cameraPending&&S.stream){S.cameraPending=false;startLoop();toast("Caméra et moteur IA prêts.")}
+  await withTimeout(Promise.all([loadAny(CDN.tf,"tf",4200),loadAny(CDN.coco,"cocoSsd",4200)]),9500,"Les bibliothèques n'ont pas répondu après deux CDN (budget 9,5 s).");
+  bootStep("libs","done");bootStep("backend","active");
+  const backend=await chooseFastBackend();bootStep("backend","done");bootStep("model","active");
+  boot("Téléchargement COCO-SSD Lite","Chargement des poids MobileNet V2 Lite sur le backend déjà sélectionné. Si le téléchargement dépasse 13 secondes, une erreur claire sera affichée.","Téléchargement des poids COCO-SSD…","BUDGET MODÈLE : 13 S");
+  const modelPromise=cocoSsd.load({base:"lite_mobilenet_v2"});let model;
+  try{model=await withTimeout(modelPromise,13000,"Le modèle COCO-SSD Lite n'a pas répondu dans le budget de 13 s.")}
+  catch(e){modelPromise.then(m=>m.dispose?.()).catch(()=>{});throw e}
+  bootStep("model","done");bootStep("warm","active");
+  boot("Échauffement du modèle rapide","Première inférence de contrôle sur une image vide. La caméra peut être préparée en parallèle.","Inférence de préparation…","BUDGET ÉCHAUFFEMENT : 3 S");
+  await withTimeout(model.detect(document.createElement("canvas"),5,.05),3000,"L'échauffement COCO-SSD dépasse 3 secondes.");
+  bootStep("warm","done");setFastReady(model,backend);diag("COCO-SSD prêt","success",`${(performance.now()-started).toFixed(0)} ms · ${backend}`);
+  S.loading=false;if(!S.forceFast&&(S.preferredEngine==="mediapipe"||S.preferredEngine==="auto"))startMediaPipeUpgrade(false);return true;
  }catch(err){
-  console.error(err);S.ready=false;S.bootError=true;E.camera.disabled=false;E.retry.classList.remove("hidden");
-  boot("Chargement interrompu",friendlyModelError(err));E.bootLed.classList.remove("ready");E.engine.textContent="IA INDISPONIBLE";toast(friendlyModelError(err),true);
- }finally{S.loading=false}
+  S.loading=false;S.ready=false;S.bootError=true;E.bootLed.classList.remove("ready");E.engine.textContent="IA INDISPONIBLE";
+  E.retry.classList.remove("hidden");E.fastBtn.classList.add("hidden");E.camera.disabled=false;
+  boot("Chargement interrompu","Le modèle rapide n'a pas pu démarrer. Cause probable : réseau/CDN bloqué, téléchargement interrompu ou mémoire insuffisante. Réessayez en Wi-Fi, désactivez un bloqueur de contenu ou importez une image après réussite du chargement.","Échec du modèle rapide · action requise","BUDGET INITIAL ÉPUISÉ");
+  diag("Échec du modèle rapide","error",err.message);toast(friendlyModelError(err),true);return false;
+ }
 }
+async function startMediaPipeUpgrade(manual=false){
+ if(!S.ready||S.upgrading)return;if(S.preferredEngine==="coco"&&!manual&&!S.forceFast){diag("MediaPipe ignoré : préférence locale COCO-SSD");return}
+ const token=++S.upgradeToken;S.loadStartedAt=performance.now();S.upgrading=true;S.upgradeCancelled=false;
+ E.upgradeBanner.classList.remove("hidden");E.upgradeStatus.textContent="Démarrage de l'amélioration MediaPipe…";
+ E.fastBtn.classList.remove("hidden");E.fastBtn.textContent="⚡ PASSER AU MODÈLE RAPIDE";
+ const active=()=>token===S.upgradeToken&&!S.upgradeCancelled;
+ const stage=(title,msg,sub,budget)=>{if(active())boot(title,msg,sub,budget)};
+ const timeout=(p,ms,label)=>withTimeout(p,ms,label);let candidate=null;
+ try{
+  stage("Amélioration facultative","COCO-SSD continue de fonctionner. MediaPipe est testé en arrière-plan ; si une étape dépasse son petit budget, Scan Stark garde le modèle rapide.","Téléchargement du runtime MediaPipe…","BUDGET IMPORT : 4,2 S PAR CDN");
+  let mp=null,last;
+  for(const [i,url] of ["https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs","https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs"].entries()){
+   if(!active())return;if(i===1)stage("Amélioration MediaPipe","Le CDN principal n'a pas répondu ; essai du CDN de secours. COCO-SSD continue de fonctionner.","Essai du CDN MediaPipe secondaire…","BUDGET : 4,2 S");
+   try{mp=await timeout(import(url),4200,"Import MediaPipe trop lent (4,2 s).");break}catch(e){last=e;diag("Import MediaPipe échoué","warning",e.message)}
+  }
+  if(!active())return;if(!mp?.FilesetResolver||!mp?.ObjectDetector)throw last||new Error("API MediaPipe indisponible");
+  stage("Amélioration MediaPipe","Chargement du runtime WebAssembly. Le modèle rapide reste utilisable pendant cette opération.","Initialisation du runtime WASM…","BUDGET WASM : 4,2 S PAR CDN");
+  let vision,wasmError;
+  for(const [i,base] of ["https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm","https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm"].entries()){
+   if(!active())return;if(i===1)stage("Amélioration MediaPipe","Le runtime du CDN principal n'a pas répondu ; essai du second CDN. Le détecteur rapide reste actif.","Essai du runtime WASM secondaire…","BUDGET : 4,2 S");
+   try{vision=await timeout(mp.FilesetResolver.forVisionTasks(base),4200,"Runtime WASM trop lent (4,2 s).");break}catch(e){wasmError=e;diag("Runtime WASM non prêt","warning",e.message)}
+  }
+  if(!active())return;if(!vision)throw wasmError||new Error("Runtime WASM introuvable");
+  stage("Initialisation du détecteur","Essai du délégué GPU sur un budget court. Si nécessaire, un seul repli CPU est tenté. COCO-SSD reste actif.","Initialisation GPU…","BUDGET GPU : 5,2 S");
+  const modelGpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
+  const modelCpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite";
+  let mediaPipeBackend="GPU MediaPipe";
+  const gpuPromise=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelGpu,delegate:"GPU"},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
+  try{candidate=await timeout(gpuPromise,5200,"Initialisation GPU MediaPipe trop lente (5,2 s).")}
+  catch(gpuError){
+   gpuPromise.then(d=>d.close?.()).catch(()=>{});if(!active())return;
+   stage("GPU indisponible","Le délégué GPU n'a pas répondu. Un seul essai CPU/WebAssembly court est tenté ; COCO-SSD reste actif.","Passage au modèle rapide si CPU trop lent…","BUDGET CPU : 4,5 S");
+   mediaPipeBackend="CPU / WASM MediaPipe";
+   const cpuPromise=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelCpu},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
+   try{candidate=await timeout(cpuPromise,4500,"Initialisation CPU MediaPipe trop lente (4,5 s).")}
+   catch(cpuError){cpuPromise.then(d=>d.close?.()).catch(()=>{});throw new Error("GPU et CPU MediaPipe indisponibles : "+cpuError.message)}
+  }
+  if(!active()){candidate.close?.();candidate=null;return}
+  stage("Vérification MediaPipe","Une inférence de contrôle vérifie le nouveau détecteur avant toute bascule.","Test d'inférence…","BUDGET TEST : 2,2 S");
+  await timeout((async()=>{await candidate.setOptions({runningMode:"IMAGE"});candidate.detect(document.createElement("canvas"));await candidate.setOptions({runningMode:"VIDEO"})})(),2200,"Le test MediaPipe n'a pas répondu en 2,2 s.");
+  if(!active()){candidate.close?.();candidate=null;return}
+  const old=S.model;S.model=candidate;candidate=null;S.engineType="mediapipe";S.modelName="MediaPipe EfficientDet-Lite0";S.backend=mediaPipeBackend;
+  E.modelMeta.textContent="Modèle : "+S.modelName;E.backendMeta.textContent="Backend : "+S.backend;E.backendReadout.textContent=mediaPipeBackend.startsWith("GPU")?"GPU":"CPU/WASM";
+  rememberEngine("mediapipe");diag("Bascule vers MediaPipe réussie","success","COCO-SSD remplacé après test réussi");
+  boot("MediaPipe opérationnel","Le modèle amélioré a passé son test. La détection continue avec MediaPipe ; vous pouvez revenir au modèle rapide dans les réglages.","MediaPipe actif · mise à niveau terminée","MOTEUR PRÉFÉRÉ MÉMORISÉ");
+  if(old&&old!==S.model)old.dispose?.();
+ }catch(err){
+  if(candidate)candidate.close?.();diag("MediaPipe abandonné · modèle rapide conservé","warning",err.message);rememberEngine("coco");
+  stage("Modèle rapide conservé","MediaPipe n'a pas répondu dans son budget ou n'est pas compatible avec ce navigateur. La détection COCO-SSD continue sans interruption. Vous pourrez réessayer depuis les réglages.","Retour au modèle rapide","COCO-SSD PRÉFÉRÉ POUR CET APPAREIL");
+  if(S.engineType!=="coco"&&S.model){S.model.close?.();S.engineType="coco"}toast("MediaPipe indisponible : le modèle rapide reste actif.");
+  }finally{if(token===S.upgradeToken){S.upgrading=false;E.fastBtn.classList.add("hidden");E.upgradeBanner.classList.add("hidden")}}
+}
+function cancelUpgradeToFast(){
+ if(S.loading){S.forceFast=true;toast("Le modèle rapide est déjà en cours de chargement.");return}
+ S.forceFast=true;S.upgradeCancelled=true;S.upgradeToken++;S.upgrading=false;
+ if(S.engineType==="mediapipe"&&S.model){try{S.model.close?.()}catch(e){}S.model=null;S.ready=false;S.engineType="coco"}
+ E.fastBtn.classList.add("hidden");E.upgradeBanner.classList.add("hidden");rememberEngine("coco");
+ if(S.ready&&S.engineType==="coco"){boot("Modèle rapide conservé","COCO-SSD reste actif. MediaPipe ne sera pas retenté automatiquement sur cet appareil.","COCO-SSD actif","PRÉFÉRENCE MÉMORISÉE");toast("Modèle rapide conservé.")}
+ else loadFastModel();
+}
+function loadModel(){return loadFastModel()}
 function friendlyModelError(err){return "Le moteur IA n'a pas pu démarrer : "+(err?.message||"erreur réseau ou navigateur")+". Vérifiez le Wi-Fi, désactivez temporairement un bloqueur de contenu, rechargez la page ou utilisez l'import d'image après avoir réessayé."}
-function tickClock(){E.clock.textContent=new Date().toLocaleTimeString("fr-FR",{hour12:false});E.elapsed.textContent=fmtTime(performance.now()-S.startedAt)}
+function tickClock(){E.clock.textContent=new Date().toLocaleTimeString("fr-FR",{hour12:false});E.elapsed.textContent=fmtTime(performance.now()-((S.loading||S.upgrading)?S.loadStartedAt:S.startedAt))}
 setInterval(tickClock,500);tickClock();
 
 function renderDevices(){
@@ -304,8 +372,8 @@ E.capture.addEventListener("click",captureAnnotated);
 E.fullscreen.addEventListener("click",async()=>{try{if(!document.fullscreenElement)await E.work.requestFullscreen?.();else await document.exitFullscreen()}catch(e){toast("Plein écran non pris en charge par ce navigateur.")}});
 E.importBtn.addEventListener("click",()=>E.file.click());E.imageBtn.addEventListener("click",()=>E.file.click());
 E.file.addEventListener("change",e=>loadImage(e.target.files?.[0]));
-async function loadImage(file){if(!file||!file.type.startsWith("image/"))return;if(!S.ready){toast("Le moteur IA n'est pas prêt. Réessayez après le chargement ou relancez le modèle.",true);return}
- stopStream();stopLoop();S.tracks=[];S.locked=null;const url=URL.createObjectURL(file);E.photo.onload=()=>{S.imageMode=true;S.paused=false;E.video.classList.add("hidden");E.photo.classList.remove("hidden");S.sourceW=E.photo.naturalWidth;S.sourceH=E.photo.naturalHeight;E.sourceSize.textContent=`${S.sourceW} × ${S.sourceH}`;showWorkspace("MODE IMAGE · ANALYSE LOCALE");startLoop();URL.revokeObjectURL(url)};E.photo.onerror=()=>{URL.revokeObjectURL(url);toast("Image impossible à ouvrir.",true)};E.photo.src=url}
+async function loadImage(file){if(!file||!file.type.startsWith("image/"))return;
+ stopStream();stopLoop();S.tracks=[];S.locked=null;const url=URL.createObjectURL(file);E.photo.onload=()=>{S.imageMode=true;S.paused=false;E.video.classList.add("hidden");E.photo.classList.remove("hidden");S.sourceW=E.photo.naturalWidth;S.sourceH=E.photo.naturalHeight;E.sourceSize.textContent=`${S.sourceW} × ${S.sourceH}`;showWorkspace(S.ready?"MODE IMAGE · ANALYSE LOCALE":"MODE IMAGE · MOTEUR IA NON PRÊT");if(S.ready)startLoop();else{E.focusName.textContent="Image importée";E.focusDesc.textContent="Image affichée localement. Le moteur IA n'est pas encore prêt ; réessayez le chargement pour lancer la détection.";toast("Image importée. La détection attend le chargement du modèle.",true)}URL.revokeObjectURL(url)};E.photo.onerror=()=>{URL.revokeObjectURL(url);toast("Image impossible à ouvrir.",true)};E.photo.src=url}
 function captureAnnotated(){
  const src=sourceElement(),w=S.sourceW,h=S.sourceH;if(!w||!h)return toast("Aucune image à capturer.",true);
  const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");ctx.drawImage(src,0,0,w,h);
@@ -364,8 +432,18 @@ async function maybeClassifyLearned(){
  // Classification optionnelle, à faible fréquence. Elle ne remplace jamais la classe générique sans forte similarité.
  if(!window.mobilenet||!S.tracks.length||!S.ready)return;
 }
-E.retry.addEventListener("click",()=>loadModel());
+E.retry.addEventListener("click",()=>{S.forceFast=true;loadFastModel()});
+E.retryWorkspaceBtn.addEventListener("click",()=>{S.forceFast=true;loadFastModel()});
+E.fastBtn.addEventListener("click",cancelUpgradeToFast);
+E.upgradeFastWorkspaceBtn.addEventListener("click",cancelUpgradeToFast);
+E.diagnosticsBtn.addEventListener("click",()=>openModal("diagnosticsModal"));
+E.openDiagnosticsBtn.addEventListener("click",()=>openModal("diagnosticsModal"));
+E.copyDiagnostics.addEventListener("click",async()=>{const text=S.diagnostics.map(x=>`${x.time} +${x.elapsed}ms [${x.level}] ${x.message} ${x.extra}`).join("\n");try{await navigator.clipboard.writeText(text);toast("Journal copié.")}catch(e){toast("Copie indisponible : sélectionnez le texte du journal.",true)}});
+E.clearDiagnostics.addEventListener("click",()=>{S.diagnostics=[];try{localStorage.removeItem("scan-diagnostics")}catch(e){}renderDiagnostics();toast("Journal effacé.")});
+E.retryMediaPipeBtn.addEventListener("click",()=>{closeModal();S.forceFast=false;rememberEngine("mediapipe");if(S.engineType==="mediapipe"){toast("MediaPipe est déjà actif.");return}startMediaPipeUpgrade(true)});
+E.useFastModelBtn.addEventListener("click",()=>{closeModal();cancelUpgradeToFast()});
 E.camera.addEventListener("click",startCamera);
-renderDevices();setThreshold(E.threshold.value);
+try{const saved=JSON.parse(localStorage.getItem("scan-diagnostics")||"[]");if(Array.isArray(saved))S.diagnostics=saved.slice(-80)}catch(e){}
+renderDevices();setThreshold(E.threshold.value);renderDiagnostics();
 loadModel();
 })();
