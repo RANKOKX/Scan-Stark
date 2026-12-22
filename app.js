@@ -220,9 +220,9 @@ document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",
 E.layer.addEventListener("click",e=>{if(e.target===E.layer)closeModal()});
 document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openModal(b.dataset.open)));
 $("openDevices").addEventListener("click",()=>openModal("devicesModal"));
-$("settingsBtn").addEventListener("click",()=>openModal("settingsModal"));
-$("historyBtn").addEventListener("click",()=>openModal("historyModal"));
-$("learnBtn").addEventListener("click",()=>openModal("learnModal"));
+$("menuBtn").addEventListener("click",()=>openModal("menuModal"));
+$("menuDeepBtn").addEventListener("click",()=>{closeModal();if(S.deepFrozen&&!S.deepBusy)openModal("deepModal");else openDeep()});
+$("objectsChip").addEventListener("click",()=>document.body.classList.toggle("show-tracked"));
 
 function renderObjectDB(query=""){
  const q=query.trim().toLocaleLowerCase("fr");const rows=OBJECTS.filter(o=>!q||[o.name,o.id,o.category,o.description,...o.synonyms].join(" ").toLocaleLowerCase("fr").includes(q));
@@ -288,7 +288,7 @@ function startLoop(){stopLoop();S.running=true;const frame=now=>{
   E.inferFps.textContent=(S.inferStamps.length/2).toFixed(1);E.latency.textContent=duration.toFixed(0)+" ms";
   updateTracks(clean,t1);S.lastPreds=clean;
   if(window.mobilenet && S.tracks.some(t=>!t.learnCheckAt||Date.now()-t.learnCheckAt>2600))classifyVisibleTracks();
-  renderTrackList();updateFocus();E.trackCount.textContent=String(S.tracks.filter(t=>t.alpha>.18).length).padStart(2,"0");
+  renderTrackList();updateFocus();const nTr=S.tracks.filter(t=>t.alpha>.18).length;E.trackCount.textContent=String(nTr).padStart(2,"0");$("objectsChipCount").textContent=nTr;
  }catch(err){console.warn("Détection",err)}finally{S.busy=false}})();
  };S.raf=requestAnimationFrame(frame)}
 function iou(a,b){const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[0]+a[2],b[0]+b[2]),y2=Math.min(a[1]+a[3],b[1]+b[3]);const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1),u=a[2]*a[3]+b[2]*b[3]-inter;return u?inter/u:0}
@@ -373,11 +373,11 @@ E.pause.addEventListener("click",()=>{
  if(S.paused){toast("Détection en pause.");S.pauseTimer=setTimeout(()=>{if(S.paused&&!S.imageMode&&S.stream){stopStream();S.streamReleased=true;toast("Caméra libérée après la pause. Touchez REPRISE pour la réactiver.")}},45000)}
  else{toast("Détection reprise.");if(S.streamReleased){S.streamReleased=false;startCamera()}}
 });
-E.flip.addEventListener("click",async()=>{if(S.imageMode)return toast("Bascule caméra indisponible en mode image.");S.facing=S.facing==="environment"?"user":"environment";await startCamera()});
-E.labels.addEventListener("click",()=>{S.labels=!S.labels;E.labels.classList.toggle("selected",S.labels)});
+E.flip.addEventListener("click",async()=>{closeModal();if(S.imageMode)return toast("Bascule caméra indisponible en mode image.");S.facing=S.facing==="environment"?"user":"environment";await startCamera()});
+E.labels.addEventListener("click",()=>{S.labels=!S.labels;E.labels.classList.toggle("selected",S.labels);toast("Étiquettes "+(S.labels?"affichées":"masquées")+".")});
 E.capture.addEventListener("click",captureAnnotated);
-E.fullscreen.addEventListener("click",async()=>{try{if(!document.fullscreenElement)await E.work.requestFullscreen?.();else await document.exitFullscreen()}catch(e){toast("Plein écran non pris en charge par ce navigateur.")}});
-E.importBtn.addEventListener("click",()=>E.file.click());E.imageBtn.addEventListener("click",()=>E.file.click());
+E.fullscreen.addEventListener("click",async()=>{closeModal();try{if(!document.fullscreenElement)await E.work.requestFullscreen?.();else await document.exitFullscreen()}catch(e){toast("Plein écran non pris en charge par ce navigateur.")}});
+E.importBtn.addEventListener("click",()=>{closeModal();E.file.click()});E.imageBtn.addEventListener("click",()=>E.file.click());
 E.file.addEventListener("change",e=>loadImage(e.target.files?.[0]));
 async function loadImage(file){if(!file||!file.type.startsWith("image/"))return;
  stopStream();stopLoop();S.tracks=[];S.locked=null;const url=URL.createObjectURL(file);E.photo.onload=()=>{S.imageMode=true;S.paused=false;E.video.classList.add("hidden");E.photo.classList.remove("hidden");S.sourceW=E.photo.naturalWidth;S.sourceH=E.photo.naturalHeight;E.sourceSize.textContent=`${S.sourceW} × ${S.sourceH}`;showWorkspace(S.ready?"MODE IMAGE · ANALYSE LOCALE":"MODE IMAGE · MOTEUR IA NON PRÊT");if(S.ready)startLoop();else{E.focusName.textContent="Image importée";E.focusDesc.textContent="Image affichée localement. Le moteur IA n'est pas encore prêt ; réessayez le chargement pour lancer la détection.";toast("Image importée. La détection attend le chargement du modèle.",true)}URL.revokeObjectURL(url)};E.photo.onerror=()=>{URL.revokeObjectURL(url);toast("Image impossible à ouvrir.",true)};E.photo.src=url}
@@ -459,7 +459,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=4.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=5.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -535,7 +535,7 @@ function deepResult(m){
  S.locked=S.tracks[0]?.id||null;
  S.tracks.forEach(t=>logDetection(t));
  renderTrackList();updateFocus();
- E.trackCount.textContent=String(S.tracks.length).padStart(2,"0");
+ E.trackCount.textContent=String(S.tracks.length).padStart(2,"0");$("objectsChipCount").textContent=S.tracks.length;
  diag("Scan approfondi terminé : "+S.tracks.length+" objet(s) en "+(m.ms/1000).toFixed(1)+" s");
  toast(S.tracks.length?`Scan approfondi : ${S.tracks.length} objet(s) trouvé(s). Touchez PROFOND pour relancer, ou retour au direct via le bouton.`:"Scan approfondi terminé : aucun objet au-dessus du seuil. Essayez un autre cadrage.",!S.tracks.length);
  draw(performance.now());

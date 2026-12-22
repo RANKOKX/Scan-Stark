@@ -1,4 +1,4 @@
-# Scan Stark — V4
+# Scan Stark — V5
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -113,3 +113,11 @@ Bibliothèque étendue de 165 objets (`deep-labels.js`, requêtes anglaises,
 noms français) plus une recherche libre optionnelle. Analyse locale,
 quelques secondes, scores naturellement plus bas qu'en mode direct.
 Le mode direct COCO-SSD (80 objets, temps réel) reste inchangé.
+
+## V5 — interface téléphone simplifiée
+
+Dock réduit à 4 actions (Pause, Profond, Photo, Menu), menu unique en feuille
+basse regroupant toutes les fonctions (scan, apprentissage, bases, historique,
+caméra, réglages, diagnostic), panneaux latéraux masqués sur mobile au profit
+d'une carte cible compacte et d'un bouton « Objets détectés ». Aucune fonction
+supprimée.
