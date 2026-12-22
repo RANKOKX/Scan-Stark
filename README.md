@@ -1,4 +1,4 @@
-# Scan Stark — V6
+# Scan Stark — V7
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -131,3 +131,11 @@ téléphone. Commandes : « qu'est-ce que tu vois », « c'est quoi ça »,
 « apprends cet objet », « aide »… Question écrite possible dans le menu.
 Aucune clé API, aucun coût ; les réponses sont calculées localement à partir
 des détections.
+
+## V7 — connexion Google et synchronisation
+
+Menu → Compte Google : connexion Firebase Auth (projet `scan-stark`, Spark
+gratuit). Firestore (eur3, règles par utilisateur `users/{uid}/**`) sauvegarde
+les fiches d'appareils personnalisées, les échantillons d'apprentissage
+(empreintes visuelles, aucune image), l'historique et les réglages, puis les
+récupère à la connexion sur un autre appareil.

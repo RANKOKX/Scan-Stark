@@ -32,6 +32,6 @@ async function classify(canvas){
  return winner?{label:winner[0],similarity:Math.max(...top.filter(x=>x.label===winner[0]).map(x=>x.score)),deviceId:top.find(x=>x.label===winner[0]).deviceId}:null;
 }
 async function exportJSON(){const rows=await all();return JSON.stringify({format:"scan-stark-learning-v1",exported:new Date().toISOString(),samples:rows.map(({deviceId,label,vector,created})=>({deviceId,label,vector,created}))})}
-async function importJSON(text){const parsed=JSON.parse(text);if(!parsed||parsed.format!=="scan-stark-learning-v1"||!Array.isArray(parsed.samples))throw new Error("Fichier d'apprentissage non reconnu");await ensureDB();const tx=db.transaction(STORE,"readwrite"),s=tx.objectStore(STORE);parsed.samples.forEach(x=>{if(x.deviceId&&x.label&&Array.isArray(x.vector))s.add(x)});return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+async function importJSON(text){const parsed=JSON.parse(text);if(!parsed||parsed.format!=="scan-stark-learning-v1"||!Array.isArray(parsed.samples))throw new Error("Fichier d'apprentissage non reconnu");await ensureDB();const existing=new Set((await all()).map(x=>x.deviceId+"|"+x.created));const tx=db.transaction(STORE,"readwrite"),s=tx.objectStore(STORE);parsed.samples.forEach(x=>{if(x.deviceId&&x.label&&Array.isArray(x.vector)&&!existing.has(x.deviceId+"|"+x.created))s.add(x)});return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 window.ScanStarkLearning={loadNet,add,all,remove,classify,exportJSON,importJSON};
 })();

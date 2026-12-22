@@ -236,7 +236,7 @@ function renderHistory(){
  E.historyStats.innerHTML=`<div class="stat"><b>${S.history.length}</b><small>DÉTECTIONS JOURNALISÉES</small></div><div class="stat"><b>${unique}</b><small>CLASSES DISTINCTES</small></div><div class="stat"><b>${todayRows.length}</b><small>AUJOURD'HUI</small></div>`;
  E.historyResults.innerHTML=S.history.slice(0,70).map(x=>`<div class="history-row"><span>${esc(x.name)} <small>${x.score}%</small></span><small>${new Date(x.time).toLocaleString("fr-FR")}</small></div>`).join("")||'<p class="modal-intro">Aucune détection enregistrée pour le moment.</p>';
 }
-E.clearHistory.addEventListener("click",()=>{S.history=[];localStorage.removeItem("scan-history");renderHistory();toast("Historique local effacé.")});
+E.clearHistory.addEventListener("click",()=>{S.history=[];localStorage.removeItem("scan-history");renderHistory();toast("Historique local effacé.");window.ScanStarkSync?.push()});
 
 function showWorkspace(mode){E.home.classList.add("hidden");E.work.classList.remove("hidden");E.viewMode.textContent=mode;resizeCanvas();renderDevices()}
 async function startCamera(){
@@ -418,23 +418,23 @@ async function refreshLearned(){
   E.learnedList.innerHTML=DEVICES.map(d=>`<div class="learned-row"><span>${esc(d.name)} · ${counts[d.id]||0} échantillon(s)</span><button data-remove="${d.id}">EFFACER</button></div>`).join("");
  }catch(e){E.learnStatus.textContent="Stockage local indisponible";E.learnedList.textContent=e.message}
 }
-E.learnedList.addEventListener("click",async e=>{const b=e.target.closest("[data-remove]");if(!b)return;await ScanStarkLearning.remove(b.dataset.remove);await refreshLearned();toast("Échantillons de cet appareil supprimés.")});
+E.learnedList.addEventListener("click",async e=>{const b=e.target.closest("[data-remove]");if(!b)return;await ScanStarkLearning.remove(b.dataset.remove);await refreshLearned();toast("Échantillons de cet appareil supprimés.");window.ScanStarkSync?.push()});
 E.createLearnObject.addEventListener("click",()=>{
  const name=prompt("Nom de l'objet ou de l'appareil à apprendre :");if(!name||!name.trim())return;
  const id="custom-"+Date.now();const customDevice={id,name:name.trim(),type:"Objet personnalisé",expectedClass:"unknown",keywords:[name.trim().toLowerCase()],icon:"◇",status:"À CONNECTER",sampleCount:0};
  DEVICES.push(customDevice);try{const saved=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");saved.push(customDevice);localStorage.setItem("scan-custom-devices",JSON.stringify(saved))}catch(e){}
- E.learnDevice.add(new Option(name.trim(),id));E.learnDevice.value=id;renderDevices();toast("Fiche locale créée. Capturez ensuite plusieurs angles.");
+ E.learnDevice.add(new Option(name.trim(),id));E.learnDevice.value=id;renderDevices();toast("Fiche locale créée. Capturez ensuite plusieurs angles.");window.ScanStarkSync?.push();
 });
 E.captureSample.addEventListener("click",async()=>{
  if(!S.ready||!S.tracks.length)return toast("Aucun objet détecté. Cadrez d'abord l'appareil à apprendre.",true);
  try{E.learnStatus.textContent="Chargement du module d'empreintes…";await loadLearningLib();await ScanStarkLearning.loadNet(s=>E.learnStatus.textContent=s);
   const c=currentTargetCanvas();if(!c)return toast("Impossible d'extraire l'objet ciblé.",true);
-  const d=DEVICES.find(x=>x.id===E.learnDevice.value);await ScanStarkLearning.add(d.id,d.name,c);E.learnStatus.textContent="Échantillon enregistré localement";await refreshLearned();toast("Échantillon ajouté pour "+d.name+".");
+  const d=DEVICES.find(x=>x.id===E.learnDevice.value);await ScanStarkLearning.add(d.id,d.name,c);E.learnStatus.textContent="Échantillon enregistré localement";await refreshLearned();toast("Échantillon ajouté pour "+d.name+".");window.ScanStarkSync?.push();
  }catch(e){console.error(e);E.learnStatus.textContent=e.message;toast("Apprentissage indisponible : "+e.message,true)}
 });
 E.exportLearn.addEventListener("click",async()=>{try{const data=await ScanStarkLearning.exportJSON(),a=document.createElement("a"),u=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.href=u;a.download="scan-stark-apprentissage.json";a.click();URL.revokeObjectURL(u)}catch(e){toast("Export impossible : "+e.message,true)}});
 E.importLearn.addEventListener("click",()=>E.learnFile.click());
-E.learnFile.addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{await ScanStarkLearning.importJSON(await f.text());await refreshLearned();toast("Base d'apprentissage importée.")}catch(err){toast("Import refusé : "+err.message,true)}});
+E.learnFile.addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{await ScanStarkLearning.importJSON(await f.text());await refreshLearned();toast("Base d'apprentissage importée.");window.ScanStarkSync?.push()}catch(err){toast("Import refusé : "+err.message,true)}});
 async function maybeClassifyLearned(){
  // Classification optionnelle, à faible fréquence. Elle ne remplace jamais la classe générique sans forte similarité.
  if(!window.mobilenet||!S.tracks.length||!S.ready)return;
@@ -459,7 +459,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=6.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=7.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -662,4 +662,28 @@ $("voiceBtn").addEventListener("click",()=>{
 });
 $("voiceAskBtn").addEventListener("click",()=>{const v=$("voiceText").value;closeModal();handleVoice(v)});
 $("voiceText").addEventListener("keydown",e=>{if(e.key==="Enter")$("voiceAskBtn").click()});
+
+/* Pont synchronisation Google */
+window.ScanStarkApp={
+ toast,diag,refreshLearned,
+ addCustomDevices(list){
+  let changed=false;
+  list.forEach(d=>{
+   if(d&&d.id&&!DEVICES.some(x=>x.id===d.id)){DEVICES.push(d);E.learnDevice.add(new Option(d.name,d.id));changed=true}
+  });
+  if(changed){
+   try{const saved=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");
+    list.forEach(d=>{if(d&&d.id&&!saved.some(x=>x.id===d.id))saved.push(d)});
+    localStorage.setItem("scan-custom-devices",JSON.stringify(saved))}catch(e){}
+   renderDevices();
+  }
+ },
+ getSettings(){return{threshold:S.threshold,quality:S.quality,labels:S.labels}},
+ applySettings(s){
+  if(typeof s.threshold==="number"){E.threshold.value=Math.round(s.threshold*100);setThreshold(E.threshold.value)}
+  if(s.quality&&cfg[s.quality]){S.quality=s.quality;E.quality.value=s.quality;E.qualityNote.textContent=cfg[s.quality].label}
+  if(typeof s.labels==="boolean"){S.labels=s.labels;E.labels.classList.toggle("selected",s.labels)}
+ },
+ setHistory(h){S.history=h}
+};
 })();
