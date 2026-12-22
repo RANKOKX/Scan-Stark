@@ -1,95 +1,145 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#061323">
-  <meta name="description" content="Scan Stark — assistant visuel local dans votre navigateur.">
-  <title>Scan Stark — Interface visuelle</title>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="styles.css">
-  <!-- Versions épinglées : détection locale COCO-SSD sur TensorFlow.js. -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
-  <script defer src="devices.js"></script>
-  <script defer src="app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04111f">
+<meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
+<title>Scan Stark — V2</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="stylesheet" href="styles.css?v=2.0">
+<script defer src="objects-db.js?v=2.0"></script>
+<script defer src="devices-db.js?v=2.0"></script>
+<script defer src="learning.js?v=2.0"></script>
+<script defer src="app.js?v=2.0"></script>
 </head>
 <body>
-  <main id="app" class="app-shell">
-    <section id="welcome" class="welcome-screen">
-      <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
-      <header class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-        <div><p class="eyebrow">SYSTÈME DE VISION PERSONNEL</p><h1>SCAN <b>STARK</b></h1></div>
-        <div class="version-chip">V 1.0</div>
-      </header>
-      <div class="welcome-content">
-        <div class="orbital" aria-hidden="true"><div class="orbital-core"></div><i></i><i></i><i></i></div>
-        <p class="eyebrow cyan">INTERFACE NEURALE · MODE LOCAL</p>
-        <h2>Le monde, <em>en données.</em></h2>
-        <p class="intro">Un assistant visuel qui observe votre environnement et identifie les objets en temps réel. Tout le traitement reste sur cet appareil.</p>
-        <div class="model-card">
-          <div class="status-pulse" id="modelDot"></div>
-          <div class="model-copy"><strong id="modelStatus">Initialisation du système…</strong><small id="modelDetail">Préparation du moteur de vision</small></div>
-          <span class="model-state" id="modelPercent">—</span>
-        </div>
-        <div class="progress-track"><div id="modelProgress"></div></div>
-        <button id="startCamera" class="primary-button" disabled><span class="button-icon">⌁</span> ACTIVER LA CAMÉRA <span>↗</span></button>
-        <div class="secondary-actions">
-          <button id="importWelcome" class="text-button">⌑　Tester avec une image</button>
-          <span>HTTPS requis pour la caméra</span>
-        </div>
-        <input id="imageInput" type="file" accept="image/*" hidden>
+<main id="app">
+<section id="home" class="home">
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V2</span></h1></div><span class="version">V2.0</span></header>
+  <div class="home-grid">
+    <div class="hero-copy">
+      <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
+      <p class="eyebrow">VISION ARTIFICIELLE · TRAITEMENT LOCAL</p>
+      <h2>Votre environnement.<br><em>Augmenté.</em></h2>
+      <p class="hero-desc">Détection, suivi et apprentissage visuel directement sur votre appareil. Vos images restent dans votre navigateur.</p>
+      <div class="privacy-banner"><span>◈</span><div><strong>Confidentialité locale</strong><small>Aucune image ni vidéo envoyée sur un serveur.</small></div></div>
+    </div>
+    <div class="boot-panel">
+      <div class="panel-top"><span>INITIALISATION DU SYSTÈME</span><span class="boot-led" id="bootLed"></span></div>
+      <div class="boot-title"><strong id="bootTitle">Préparation du moteur de vision</strong><span id="elapsed">00:00</span></div>
+      <p id="bootMessage" class="boot-message">Chargement des bibliothèques nécessaires…</p>
+      <div class="steps" id="bootSteps">
+        <div class="step" data-step="libs"><i></i><span>Bibliothèques chargées</span><small>EN ATTENTE</small></div>
+        <div class="step" data-step="model"><i></i><span>Modèle téléchargé</span><small>EN ATTENTE</small></div>
+        <div class="step" data-step="backend"><i></i><span>Moteur IA prêt</span><small>EN ATTENTE</small></div>
+        <div class="step" data-step="warm"><i></i><span>Échauffement terminé</span><small>EN ATTENTE</small></div>
+        <div class="step" data-step="camera"><i></i><span>Caméra prête</span><small>À LA DEMANDE</small></div>
       </div>
-      <footer class="welcome-footer"><span>SCAN STARK / INTERFACE 01</span><span>ANALYSE 100 % LOCALE</span></footer>
-    </section>
-
-    <section id="vision" class="vision-screen hidden">
-      <video id="video" playsinline muted></video>
-      <img id="testImage" alt="Image de test" class="test-image hidden">
-      <canvas id="overlay" aria-label="Cadres de détection"></canvas>
-      <div class="scan-line"></div>
-      <div class="edge-grid" aria-hidden="true"></div>
-      <div class="viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
-
-      <header class="hud-top">
-        <div class="hud-brand"><div class="mini-mark">S</div><div><strong>SCAN <b>STARK</b></strong><small>SYSTÈME DE PERCEPTION</small></div></div>
-        <div class="telemetry">
-          <div><small>HEURE LOCALE</small><strong id="clock">--:--:--</strong></div>
-          <div><small>FPS IA</small><strong id="fps">0.0</strong></div>
-          <div><small>OBJETS</small><strong id="objectCount">00</strong></div>
-          <div class="model-indicator"><i></i><span id="hudModel">IA PRÊTE</span></div>
-        </div>
-      </header>
-
-      <div class="side-readout"><span class="readout-line"></span><small>CHAMP DE VISION</small><strong id="sceneMode">CAMÉRA ACTIVE</strong><small id="resolution">INITIALISATION OPTIQUE</small></div>
-      <aside class="hud-panel detections-panel">
-        <div class="panel-heading"><div><span class="panel-kicker">01 / ANALYSE</span><h3>Objets détectés</h3></div><span class="live-tag"><i></i> EN DIRECT</span></div>
-        <div id="detectionList" class="detection-list"><div class="empty-state"><span>⌖</span><p>En attente de données visuelles…</p></div></div>
-        <div class="panel-foot"><span>SEUIL DE CONFIANCE</span><strong id="thresholdValue">50 %</strong></div>
-      </aside>
-
-      <aside class="hud-panel devices-panel">
-        <div class="panel-heading"><div><span class="panel-kicker">02 / ÉCOSYSTÈME</span><h3>Appareils</h3></div><span class="device-count">02</span></div>
-        <div id="deviceList" class="device-list"></div>
-        <p class="device-note">Le statut réel sera disponible après connexion d’un mini-agent sur chaque appareil.</p>
-      </aside>
-
-      <div class="bottom-hud">
-        <div class="privacy-chip"><span>◈</span> ANALYSE 100 % LOCALE — AUCUNE IMAGE ENVOYÉE</div>
-        <div class="control-dock">
-          <button id="pauseBtn" class="dock-button" title="Mettre en pause"><span>Ⅱ</span><small>PAUSE</small></button>
-          <button id="flipBtn" class="dock-button" title="Changer de caméra"><span>⇄</span><small>CAMÉRA</small></button>
-          <button id="labelsBtn" class="dock-button active" title="Afficher ou masquer les étiquettes"><span>⌗</span><small>ÉTIQUETTES</small></button>
-          <button id="captureBtn" class="dock-button" title="Capturer une image annotée"><span>◎</span><small>CAPTURE</small></button>
-          <button id="fullscreenBtn" class="dock-button" title="Plein écran"><span>⛶</span><small>ÉCRAN</small></button>
-          <button id="newImageBtn" class="dock-button" title="Importer une image"><span>▧</span><small>IMAGE</small></button>
-        </div>
+      <div class="boot-meta"><span id="modelMeta">Modèle : COCO-SSD Lite MobileNet V2</span><span id="backendMeta">Backend : détection en cours</span></div>
+      <div class="boot-actions">
+        <button id="cameraBtn" class="primary"><span>⌁</span> ACTIVER LA CAMÉRA <b>↗</b></button>
+        <button id="retryBtn" class="outline hidden">↻ RÉESSAYER LE CHARGEMENT</button>
+        <button id="imageBtn" class="secondary">▧　IMPORTER UNE IMAGE</button>
+        <input id="fileInput" type="file" accept="image/*" hidden>
       </div>
-      <div class="threshold-control"><label for="threshold">SENSIBILITÉ</label><input id="threshold" type="range" min="20" max="90" value="50"><span id="thresholdMini">50%</span></div>
-      <button id="exitBtn" class="exit-button" aria-label="Retour à l'accueil">×</button>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    </section>
-  </main>
-</body>
-</html>
+      <div class="boot-help" id="bootHelp">Le premier téléchargement peut prendre quelques dizaines de secondes. Le navigateur pourra conserver le modèle en cache pour les prochains lancements.</div>
+    </div>
+  </div>
+  <footer class="home-footer"><span>SCAN STARK / INTERFACE 02</span><span>HTTPS REQUIS POUR LA CAMÉRA · MODE IMAGE DISPONIBLE</span></footer>
+</section>
+
+<section id="workspace" class="workspace hidden">
+  <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
+  <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
+  <header class="topbar">
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V2</small></div></div>
+    <div class="metrics">
+      <div><small>HEURE</small><b id="clock">--:--:--</b></div>
+      <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
+      <div><small>FPS IA</small><b id="inferFps">0</b></div>
+      <div><small>LATENCE</small><b id="latency">— ms</b></div>
+      <div class="engine-pill"><i></i><span id="engineState">IA PRÊTE</span></div>
+    </div>
+  </header>
+
+  <div class="crosshair"><i></i><i></i><i></i><i></i><span></span></div>
+  <div class="camera-readout"><span class="rule"></span><small>CHAMP OPTIQUE</small><b id="viewMode">CAMÉRA ACTIVE</b><small id="sourceSize">—</small><small id="backendReadout">WEBGL</small></div>
+
+  <aside class="glass-panel tracked-panel">
+    <div class="panel-head"><div><small>01 / PERCEPTION</small><h3>Objets suivis <span id="trackCount">00</span></h3></div><span class="live"><i></i> DIRECT</span></div>
+    <div id="trackedList" class="tracked-list"><div class="empty">⌖<small>En attente de détection…</small></div></div>
+    <div class="panel-foot"><span>SEUIL MINIMAL</span><b id="thresholdText">45 %</b></div>
+  </aside>
+
+  <aside class="glass-panel focus-card" id="focusCard">
+    <div class="panel-head"><div><small>02 / CIBLE CENTRALE</small><h3 id="focusName">Aucun objet ciblé</h3></div><span class="focus-mark">◎</span></div>
+    <p id="focusDescription">Placez un objet dans le viseur central pour afficher sa fiche descriptive.</p>
+    <div class="focus-tags"><span id="focusCategory">CATÉGORIE —</span><span id="focusConfidence">CONFIANCE —</span><span id="focusDistance">DISTANCE : ESTIMATION</span></div>
+  </aside>
+
+  <aside class="glass-panel device-panel">
+    <div class="panel-head"><div><small>03 / ÉCOSYSTÈME</small><h3>Appareils connus</h3></div><button id="openDevices" class="tiny-link">BASE ↗</button></div>
+    <div id="deviceMini"></div><p class="panel-note">Statuts réels indisponibles avant connexion d'un agent.</p>
+  </aside>
+
+  <div class="control-stack">
+    <div class="privacy-chip">◈ ANALYSE 100 % LOCALE</div>
+    <div class="dock">
+      <button id="pauseBtn" class="dock-btn"><b>Ⅱ</b><small>PAUSE</small></button>
+      <button id="flipBtn" class="dock-btn"><b>⇄</b><small>CAMÉRA</small></button>
+      <button id="labelsBtn" class="dock-btn selected"><b>⌗</b><small>ÉTIQUETTES</small></button>
+      <button id="captureBtn" class="dock-btn"><b>◎</b><small>CAPTURE</small></button>
+      <button id="fullscreenBtn" class="dock-btn"><b>⛶</b><small>ÉCRAN</small></button>
+      <button id="importBtn" class="dock-btn"><b>▧</b><small>IMAGE</small></button>
+    </div>
+  </div>
+  <div class="left-tools">
+    <label>SEUIL <b id="thresholdMini">45%</b></label><input id="threshold" type="range" min="20" max="85" value="45">
+    <label>QUALITÉ</label><select id="quality"><option value="eco">Éco</option><option value="balanced" selected>Équilibré</option><option value="precise">Précis</option></select>
+    <div class="quality-note" id="qualityNote">Analyse 640 px · cadence modérée</div>
+  </div>
+  <button id="homeBtn" class="home-button" aria-label="Retour">×</button>
+  <div id="toast" class="toast" role="status"></div>
+</section>
+
+<!-- Fenêtres de gestion -->
+<div id="modalLayer" class="modal-layer hidden">
+  <section id="databaseModal" class="modal hidden">
+    <div class="modal-head"><div><small>INDEX LOCAL / 80 CLASSES COCO</small><h2>Base d'objets</h2></div><button class="close-modal">×</button></div>
+    <input id="objectSearch" class="search" placeholder="Rechercher un objet, synonyme ou catégorie…">
+    <div id="objectResults" class="database-results"></div>
+  </section>
+  <section id="devicesModal" class="modal hidden">
+    <div class="modal-head"><div><small>ÉCOSYSTÈME PERSONNEL</small><h2>Appareils de Gabriel</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">Ces fiches sont un inventaire local. Elles ne prouvent ni la présence ni l'état réel d'un appareil.</p>
+    <div id="deviceResults" class="database-results"></div>
+  </section>
+  <section id="historyModal" class="modal hidden">
+    <div class="modal-head"><div><small>MÉMOIRE LOCALE</small><h2>Historique & statistiques</h2></div><button class="close-modal">×</button></div>
+    <div id="historyStats" class="stats-grid"></div><div id="historyResults" class="history-results"></div>
+    <button id="clearHistory" class="danger-button">EFFACER L'HISTORIQUE</button>
+  </section>
+  <section id="learnModal" class="modal hidden">
+    <div class="modal-head"><div><small>APPRENTISSAGE LOCAL / MODULE OPTIONNEL</small><h2>Apprendre un objet</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">Capturez plusieurs angles de votre appareil. L'apprentissage crée une empreinte visuelle locale ; ce n'est pas un entraînement complet du détecteur.</p>
+    <label class="field-label">APPAREIL À APPRENDRE</label><select id="learnDevice" class="search"></select>
+    <div class="learn-status"><div><strong id="learnCount">0 échantillon</strong><small id="learnStatus">Module en attente</small></div><span id="learnSimilarity">KNN LOCAL</span></div>
+    <div class="sample-guide"><b>CONSEILS DE CAPTURE</b><p>Variez l'angle, la distance et l'éclairage. Gardez l'objet entier dans le cadre et évitez les reflets.</p></div>
+    <div class="learn-actions"><button id="captureSample" class="primary">＋ CAPTURER CET OBJET</button><button id="createLearnObject" class="outline">＋ CRÉER UNE FICHE</button><button id="exportLearn" class="outline">EXPORTER JSON</button><button id="importLearn" class="outline">IMPORTER JSON</button><input id="learnFile" type="file" accept="application/json" hidden></div>
+    <div id="learnedList" class="learned-list"></div>
+    <p class="modal-note">La reconnaissance personnalisée reste expérimentale et s'active seulement après chargement du module d'empreintes MobileNet.</p>
+  </section>
+  <section id="settingsModal" class="modal hidden">
+    <div class="modal-head"><div><small>PARAMÈTRES SYSTÈME</small><h2>Réglages & historique</h2></div><button class="close-modal">×</button></div>
+    <div class="settings-grid">
+      <button data-open="historyModal">◷　Historique local</button><button data-open="learnModal">✳　Apprendre un objet</button>
+      <button data-open="databaseModal">⌕　Base d'objets</button><button data-open="devicesModal">▣　Appareils connus</button>
+    </div>
+    <p class="modal-note">Aucune image n'est enregistrée automatiquement. L'historique conserve uniquement des libellés, heures et scores de confiance sur cet appareil.</p>
+  </section>
+</div>
+<div class="quick-menu"><button id="settingsBtn">⚙</button><button id="historyBtn">◷</button><button id="learnBtn">✳</button></div>
+</main>
+</body></html>

@@ -1,432 +1,371 @@
 (() => {
-  "use strict";
-
-  const $ = (id) => document.getElementById(id);
-  const el = {
-    welcome: $("welcome"), vision: $("vision"), video: $("video"), image: $("testImage"),
-    canvas: $("overlay"), start: $("startCamera"), importWelcome: $("importWelcome"),
-    imageInput: $("imageInput"), modelStatus: $("modelStatus"), modelDetail: $("modelDetail"),
-    modelPercent: $("modelPercent"), modelProgress: $("modelProgress"), modelDot: $("modelDot"),
-    clock: $("clock"), fps: $("fps"), count: $("objectCount"), hudModel: $("hudModel"),
-    sceneMode: $("sceneMode"), resolution: $("resolution"), list: $("detectionList"),
-    devices: $("deviceList"), pause: $("pauseBtn"), flip: $("flipBtn"), labels: $("labelsBtn"),
-    capture: $("captureBtn"), fullscreen: $("fullscreenBtn"), newImage: $("newImageBtn"),
-    exit: $("exitBtn"), threshold: $("threshold"), thresholdValue: $("thresholdValue"),
-    thresholdMini: $("thresholdMini"), toast: $("toast")
-  };
-
-  const CLASS_FR = {
-    person:"Personne", bicycle:"Vélo", car:"Voiture", motorcycle:"Moto", airplane:"Avion",
-    bus:"Bus", train:"Train", truck:"Camion", boat:"Bateau", "traffic light":"Feu de circulation",
-    "fire hydrant":"Bouche d’incendie", "stop sign":"Panneau stop", "parking meter":"Parcmètre",
-    bench:"Banc", bird:"Oiseau", cat:"Chat", dog:"Chien", horse:"Cheval", sheep:"Mouton",
-    cow:"Vache", elephant:"Éléphant", bear:"Ours", zebra:"Zèbre", giraffe:"Girafe",
-    backpack:"Sac à dos", umbrella:"Parapluie", handbag:"Sac à main", tie:"Cravate",
-    suitcase:"Valise", frisbee:"Frisbee", skis:"Skis", snowboard:"Snowboard", "sports ball":"Ballon",
-    kite:"Cerf-volant", "baseball bat":"Batte de baseball", "baseball glove":"Gant de baseball",
-    skateboard:"Skateboard", surfboard:"Planche de surf", "tennis racket":"Raquette de tennis",
-    bottle:"Bouteille", "wine glass":"Verre à vin", cup:"Tasse", fork:"Fourchette", knife:"Couteau",
-    spoon:"Cuillère", bowl:"Bol", banana:"Banane", apple:"Pomme", sandwich:"Sandwich",
-    orange:"Orange", broccoli:"Brocoli", carrot:"Carotte", "hot dog":"Hot-dog", pizza:"Pizza",
-    donut:"Donut", cake:"Gâteau", chair:"Chaise", couch:"Canapé", "potted plant":"Plante",
-    bed:"Lit", "dining table":"Table", toilet:"Toilettes", tv:"Télévision / écran",
-    laptop:"Ordinateur portable", mouse:"Souris", remote:"Télécommande", keyboard:"Clavier",
-    "cell phone":"Téléphone", microwave:"Micro-ondes", oven:"Four", toaster:"Grille-pain",
-    sink:"Évier", refrigerator:"Réfrigérateur", book:"Livre", clock:"Horloge", vase:"Vase",
-    scissors:"Ciseaux", "teddy bear":"Ours en peluche", "hair drier":"Sèche-cheveux",
-    "toothbrush":"Brosse à dents"
-  };
-
-  const state = {
-    model:null, modelReady:false, stream:null, facing:"environment", running:false,
-    paused:false, imageMode:false, labels:true, threshold:0.50,
-    raf:0, detectBusy:false, lastInference:0, fpsSamples:[], tracks:[], nextTrackId:1, pauseTimer:0, streamReleased:false,
-    lastPredictions:[], lastFrameTime:0, toastTimer:0, videoWidth:0, videoHeight:0
-  };
-
-  function setModelStatus(title, detail, percent, ready=false, error=false) {
-    el.modelStatus.textContent = title;
-    el.modelDetail.textContent = detail;
-    el.modelPercent.textContent = percent == null ? "—" : `${percent}%`;
-    el.modelProgress.style.width = percent == null ? "0%" : `${percent}%`;
-    el.modelDot.classList.toggle("ready", ready);
-    el.modelDot.style.background = error ? "#ff9b72" : "";
-    el.start.disabled = !ready;
-    el.hudModel.textContent = ready ? "IA PRÊTE" : (error ? "IA INDISPONIBLE" : "CHARGEMENT IA");
+"use strict";
+const $=id=>document.getElementById(id);
+if(!CanvasRenderingContext2D.prototype.roundRect){CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){const q=Math.min(r,w/2,h/2);this.beginPath();this.moveTo(x+q,y);this.arcTo(x+w,y,x+w,y+h,q);this.arcTo(x+w,y+h,x,y+h,q);this.arcTo(x,y+h,x,y,q);this.arcTo(x,y,x+w,y,q);this.closePath();return this}}
+const E={
+ home:$("home"),work:$("workspace"),video:$("video"),photo:$("photo"),canvas:$("hud"),
+ camera:$("cameraBtn"),retry:$("retryBtn"),imageBtn:$("imageBtn"),file:$("fileInput"),
+ bootTitle:$("bootTitle"),bootMsg:$("bootMessage"),elapsed:$("elapsed"),bootLed:$("bootLed"),
+ modelMeta:$("modelMeta"),backendMeta:$("backendMeta"),steps:$("bootSteps"),
+ clock:$("clock"),displayFps:$("displayFps"),inferFps:$("inferFps"),latency:$("latency"),
+ engine:$("engineState"),viewMode:$("viewMode"),sourceSize:$("sourceSize"),backendReadout:$("backendReadout"),
+ tracked:$("trackedList"),trackCount:$("trackCount"),focusName:$("focusName"),focusDesc:$("focusDescription"),
+ focusCategory:$("focusCategory"),focusConfidence:$("focusConfidence"),deviceMini:$("deviceMini"),
+ pause:$("pauseBtn"),flip:$("flipBtn"),labels:$("labelsBtn"),capture:$("captureBtn"),
+ fullscreen:$("fullscreenBtn"),importBtn:$("importBtn"),homeBtn:$("homeBtn"),
+ threshold:$("threshold"),thresholdText:$("thresholdText"),thresholdMini:$("thresholdMini"),
+ quality:$("quality"),qualityNote:$("qualityNote"),toast:$("toast"),
+ layer:$("modalLayer"),objectSearch:$("objectSearch"),objectResults:$("objectResults"),
+ deviceResults:$("deviceResults"),historyStats:$("historyStats"),historyResults:$("historyResults"),
+ clearHistory:$("clearHistory"),learnDevice:$("learnDevice"),learnCount:$("learnCount"),
+ learnStatus:$("learnStatus"),learnSimilarity:$("learnSimilarity"),captureSample:$("captureSample"),
+ exportLearn:$("exportLearn"),importLearn:$("importLearn"),learnFile:$("learnFile"),createLearnObject:$("createLearnObject"),learnedList:$("learnedList")
+};
+const cfg={
+ eco:{width:480,interval:430,max:12,label:"Analyse 480 px · cadence éco"},
+ balanced:{width:640,interval:260,max:20,label:"Analyse 640 px · cadence équilibrée"},
+ precise:{width:800,interval:180,max:25,label:"Analyse 800 px · cadence précise"}
+};
+const S={
+ model:null,engineType:"mediapipe",modelName:"MediaPipe EfficientDet-Lite0",backend:"—",ready:false,loading:false,
+ stream:null,facing:"environment",running:false,paused:false,imageMode:false,labels:true,
+ threshold:.45,quality:(()=>{try{const q=localStorage.getItem("scan-quality");return cfg[q]?q:"balanced"}catch(e){return "balanced"}})(),raf:0,busy:false,lastInfer:0,pauseTimer:0,
+ tracks:[],nextId:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
+ toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
+ history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
+ cameraPending:false,bootError:false,modelStart:0,classifying:false
+};
+const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
+try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
+const byClass=Object.fromEntries(OBJECTS.map(o=>[o.id,o]));
+const fmtTime=ms=>`${String(Math.floor(ms/60000)).padStart(2,"0")}:${String(Math.floor(ms/1000)%60).padStart(2,"0")}`;
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function toast(msg,error=false){E.toast.textContent=msg;E.toast.classList.toggle("error",error);E.toast.classList.add("show");clearTimeout(S.toastTimer);S.toastTimer=setTimeout(()=>E.toast.classList.remove("show"),4200)}
+function bootStep(key,status){const row=E.steps.querySelector(`[data-step="${key}"]`);if(!row)return;row.classList.remove("done","active");if(status==="done")row.classList.add("done");if(status==="active")row.classList.add("active");row.querySelector("small").textContent=status==="done"?"TERMINÉ":status==="active"?"EN COURS":"EN ATTENTE"}
+function boot(title,msg){E.bootTitle.textContent=title;E.bootMsg.textContent=msg}
+function addScript(url){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=url;s.async=true;s.onload=()=>resolve(url);s.onerror=()=>{s.remove();reject(new Error("Chargement impossible : "+url))};document.head.appendChild(s)})}
+function withTimeout(promise,ms,message){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(timer))}
+async function loadAny(urls,globalName){if(window[globalName])return "déjà chargé";let last;for(const url of urls){try{const loaded=await addScript(url);if(window[globalName])return loaded;throw new Error("Bibliothèque non exposée")}catch(e){last=e}}throw last||new Error("CDN indisponible")}
+const CDN={
+ tf:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js","https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js"],
+ coco:["https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js","https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"],
+ wasm:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js","https://unpkg.com/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js"],
+ mobile:["https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js","https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"]
+};
+async function loadPlugin(urls){
+ let last;for(const url of urls){try{await addScript(url);return url}catch(e){last=e}}throw last||new Error("Plugin indisponible")
+}
+async function chooseBackend(){
+ const attempts=[];
+ // WebGPU est essayé uniquement si l'API est présente ET que le backend TFJS se charge.
+ if(navigator.gpu){try{
+   await withTimeout(loadPlugin(["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js","https://unpkg.com/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js"]),15000,"Délai WebGPU dépassé.");
+   if(tf.findBackend("webgpu")){await tf.setBackend("webgpu");await tf.ready();return "WebGPU"}
+ }catch(e){attempts.push("WebGPU indisponible")}}
+ try{if(tf.findBackend("webgl")){await tf.setBackend("webgl");await tf.ready();return "WebGL"}}catch(e){attempts.push("WebGL indisponible")}
+ try{
+  const wasmScript=await withTimeout(loadPlugin(CDN.wasm),20000,"Délai WASM dépassé.");
+  if(tf.findBackend("wasm")){if(tf.wasm?.setWasmPaths)tf.wasm.setWasmPaths(wasmScript.slice(0,wasmScript.lastIndexOf("/")+1));await tf.setBackend("wasm");await tf.ready();return "WASM"}
+ }catch(e){attempts.push("WASM indisponible")}
+ try{await tf.setBackend("cpu");await tf.ready();return "CPU"}catch(e){throw new Error("Aucun moteur d'exécution disponible : "+attempts.join(", "))}
+}
+async function loadModel(){
+ if(S.loading)return;S.loading=true;S.bootError=false;S.modelStart=performance.now();E.retry.classList.add("hidden");E.camera.disabled=false;E.camera.innerHTML="⌁  ACTIVER LA CAMÉRA (IA EN CHARGEMENT)";
+ ["libs","model","backend","warm"].forEach(k=>bootStep(k,"wait"));bootStep("camera",S.cameraReady?"done":"wait");
+ try{
+  try{
+   bootStep("libs","active");boot("Chargement des bibliothèques…","Essai de MediaPipe Tasks Vision depuis jsDelivr, puis CDN de secours.");
+  let mp=null,lastError=null;
+  for(const url of [
+   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs",
+   "https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs"
+  ]){try{mp=await withTimeout(import(url),30000,"Délai dépassé pendant le chargement de MediaPipe.");break}catch(e){lastError=e}}
+  if(mp?.FilesetResolver&&mp?.ObjectDetector){
+   bootStep("libs","done");bootStep("model","active");boot("Téléchargement du modèle…","MediaPipe EfficientDet-Lite0 · environ 7 Mo de modèle Float16, hors runtime WebAssembly.");
+   let vision,lastWasmError;
+   for(const wasmPath of ["https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm","https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm"]){try{vision=await withTimeout(mp.FilesetResolver.forVisionTasks(wasmPath),35000,"Délai du runtime WebAssembly dépassé.");break}catch(e){lastWasmError=e}}
+   if(!vision)throw lastWasmError||new Error("Runtime WebAssembly MediaPipe indisponible");
+   const modelGpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
+   const modelCpu="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite";
+   let detector,delegate="GPU";
+   try{
+    const gpuLoad=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelGpu,delegate:"GPU"},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
+    try{detector=await withTimeout(gpuLoad,65000,"Délai dépassé pendant l'initialisation GPU.")}
+    catch(timeoutError){gpuLoad.then(d=>d.close?.()).catch(()=>{});throw timeoutError}
+   }catch(gpuError){
+    delegate="CPU";
+    const cpuLoad=mp.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:modelCpu},runningMode:"VIDEO",scoreThreshold:.08,maxResults:25});
+    try{detector=await withTimeout(cpuLoad,65000,"Délai dépassé pendant l'initialisation CPU.")}
+    catch(timeoutError){cpuLoad.then(d=>d.close?.()).catch(()=>{});throw timeoutError}
+   }
+   S.model=detector;S.engineType="mediapipe";S.modelName="MediaPipe EfficientDet-Lite0";S.backend=delegate==="GPU"?"GPU (délégué MediaPipe / WebGL)":"CPU (runtime WebAssembly)";
+   bootStep("model","done");bootStep("backend","done");E.backendMeta.textContent="Backend : "+S.backend;E.backendReadout.textContent=delegate;
+   bootStep("warm","active");boot("Échauffement du moteur…","Première inférence de préparation du détecteur.");
+   const c=document.createElement("canvas");c.width=256;c.height=256;
+   await detector.setOptions({runningMode:"IMAGE"});detector.detect(c);await detector.setOptions({runningMode:"VIDEO"});
+   bootStep("warm","done");
+  }else{
+   throw lastError||new Error("MediaPipe n'a pas exposé son détecteur.");
   }
+ }catch(primaryError){
+  console.warn("MediaPipe indisponible, repli COCO-SSD",primaryError);
+  bootStep("libs","active");boot("Activation du modèle de secours…","MediaPipe n'a pas démarré. Chargement de TensorFlow.js + COCO-SSD.");
+  await withTimeout(Promise.all([loadAny(CDN.tf,"tf"),loadAny(CDN.coco,"cocoSsd")]),45000,"Délai dépassé pendant le chargement des bibliothèques de secours.");bootStep("libs","done");
+  bootStep("model","active");boot("Téléchargement du modèle de secours…","COCO-SSD Lite MobileNet V2 · modèle généraliste 80 classes.");
+  let detector,modelName="COCO-SSD Lite MobileNet V2";
+  try{detector=await Promise.race([cocoSsd.load({base:"lite_mobilenet_v2"}),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Délai dépassé pour COCO-SSD Lite.")),65000))])}
+  catch(e){detector=await cocoSsd.load({base:"mobilenet_v2"});modelName="COCO-SSD MobileNet V2 (repli)"}
+  S.model=detector;S.engineType="coco";S.modelName=modelName;bootStep("model","done");
+  bootStep("backend","active");S.backend=await chooseBackend();bootStep("backend","done");
+  E.backendMeta.textContent="Backend : "+S.backend;E.backendReadout.textContent=S.backend.toUpperCase();
+  bootStep("warm","active");boot("Échauffement du moteur…","Première inférence de préparation.");
+  const c=document.createElement("canvas");c.width=256;c.height=256;await detector.detect(c,5,.05);bootStep("warm","done");
+ }
+ S.ready=true;E.bootLed.classList.add("ready");E.camera.disabled=false;E.modelMeta.textContent="Modèle : "+S.modelName;
+ E.bootTitle.textContent="Système de vision prêt";boot("Moteur opérationnel",`Modèle : ${S.modelName}. Backend : ${S.backend}. Préparation : ${fmtTime(performance.now()-S.modelStart)}. Le navigateur peut conserver les ressources en cache.`);
+ E.retry.classList.add("hidden");E.camera.textContent="⌁  ACTIVER LA CAMÉRA";E.engine.textContent="IA PRÊTE";
+ if(S.cameraPending&&S.stream){S.cameraPending=false;startLoop();toast("Caméra et moteur IA prêts.")}
+ }catch(err){
+  console.error(err);S.ready=false;S.bootError=true;E.camera.disabled=false;E.retry.classList.remove("hidden");
+  boot("Chargement interrompu",friendlyModelError(err));E.bootLed.classList.remove("ready");E.engine.textContent="IA INDISPONIBLE";toast(friendlyModelError(err),true);
+ }finally{S.loading=false}
+}
+function friendlyModelError(err){return "Le moteur IA n'a pas pu démarrer : "+(err?.message||"erreur réseau ou navigateur")+". Vérifiez le Wi-Fi, désactivez temporairement un bloqueur de contenu, rechargez la page ou utilisez l'import d'image après avoir réessayé."}
+function tickClock(){E.clock.textContent=new Date().toLocaleTimeString("fr-FR",{hour12:false});E.elapsed.textContent=fmtTime(performance.now()-S.startedAt)}
+setInterval(tickClock,500);tickClock();
 
-  function showToast(message, error=false) {
-    el.toast.textContent = message;
-    el.toast.classList.toggle("error", error);
-    el.toast.classList.add("show");
-    clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => el.toast.classList.remove("show"), 3600);
+function renderDevices(){
+ E.deviceMini.innerHTML=DEVICES.slice(0,4).map(d=>`<div class="device-mini-row"><span>${esc(d.icon)}</span><b>${esc(d.name)}</b><small>À CONNECTER</small></div>`).join("");
+ E.deviceResults.innerHTML=DEVICES.map(d=>`<div class="db-row"><span class="db-icon">${esc(d.icon)}</span><div class="db-copy"><b>${esc(d.name)}</b><small>${esc(d.type)} · Classe attendue : ${esc(d.expectedClass)}</small><p>Mots-clés : ${esc(d.keywords.join(", "))} · Apprentissage : <span data-count="${d.id}">0</span> échantillon</p></div><span class="db-status">À CONNECTER</span></div>`).join("");
+ E.learnDevice.innerHTML=DEVICES.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+}
+function openModal(id){E.layer.classList.remove("hidden");document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"));$(id).classList.remove("hidden");if(id==="historyModal")renderHistory();if(id==="learnModal"||id==="devicesModal")refreshLearned();if(id==="databaseModal")renderObjectDB(E.objectSearch.value)}
+function closeModal(){E.layer.classList.add("hidden");document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"))}
+document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",closeModal));
+E.layer.addEventListener("click",e=>{if(e.target===E.layer)closeModal()});
+document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openModal(b.dataset.open)));
+$("openDevices").addEventListener("click",()=>openModal("devicesModal"));
+$("settingsBtn").addEventListener("click",()=>openModal("settingsModal"));
+$("historyBtn").addEventListener("click",()=>openModal("historyModal"));
+$("learnBtn").addEventListener("click",()=>openModal("learnModal"));
+
+function renderObjectDB(query=""){
+ const q=query.trim().toLocaleLowerCase("fr");const rows=OBJECTS.filter(o=>!q||[o.name,o.id,o.category,o.description,...o.synonyms].join(" ").toLocaleLowerCase("fr").includes(q));
+ E.objectResults.innerHTML=rows.map(o=>`<div class="db-row"><span class="db-icon">${esc(o.icon)}</span><div class="db-copy"><b>${esc(o.name)}</b><small>${esc(o.category)} · ${esc(o.id)}</small><p>${esc(o.description)}</p></div><span class="db-status">${o.connected?"APPAREIL":"OBJET"}</span></div>`).join("")||'<p class="modal-intro">Aucun objet trouvé dans la base.</p>';
+}
+E.objectSearch.addEventListener("input",()=>renderObjectDB(E.objectSearch.value));
+function logDetection(t){const obj=byClass[t.cls];const row={time:Date.now(),name:obj?.name||t.cls,cls:t.cls,score:Math.round(t.score*100)};const last=S.history[0];if(last&&last.cls===row.cls&&Date.now()-last.time<5000)return;S.history.unshift(row);S.history=S.history.slice(0,250);try{localStorage.setItem("scan-history",JSON.stringify(S.history))}catch(e){}}
+function renderHistory(){
+ const today=new Date().toDateString(),todayRows=S.history.filter(x=>new Date(x.time).toDateString()===today);
+ const unique=new Set(S.history.map(x=>x.cls)).size;
+ E.historyStats.innerHTML=`<div class="stat"><b>${S.history.length}</b><small>DÉTECTIONS JOURNALISÉES</small></div><div class="stat"><b>${unique}</b><small>CLASSES DISTINCTES</small></div><div class="stat"><b>${todayRows.length}</b><small>AUJOURD'HUI</small></div>`;
+ E.historyResults.innerHTML=S.history.slice(0,70).map(x=>`<div class="history-row"><span>${esc(x.name)} <small>${x.score}%</small></span><small>${new Date(x.time).toLocaleString("fr-FR")}</small></div>`).join("")||'<p class="modal-intro">Aucune détection enregistrée pour le moment.</p>';
+}
+E.clearHistory.addEventListener("click",()=>{S.history=[];localStorage.removeItem("scan-history");renderHistory();toast("Historique local effacé.")});
+
+function showWorkspace(mode){E.home.classList.add("hidden");E.work.classList.remove("hidden");E.viewMode.textContent=mode;resizeCanvas();renderDevices()}
+async function startCamera(){
+ if(!navigator.mediaDevices?.getUserMedia){toast("Caméra indisponible dans ce navigateur. Utilisez HTTPS sur Safari récent ou importez une image.",true);return}
+ stopStream();S.tracks=[];S.locked=null;S.imageMode=false;E.photo.classList.add("hidden");E.video.classList.remove("hidden");
+ try{
+  const cameraRequest=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:S.facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}});
+  try{S.stream=await withTimeout(cameraRequest,25000,"La demande caméra n'a pas répondu. Vérifiez l'autorisation Safari puis réessayez.")}
+  catch(cameraError){cameraRequest.then(stream=>stream.getTracks().forEach(track=>track.stop())).catch(()=>{});throw cameraError}
+  E.video.srcObject=S.stream;await E.video.play();S.cameraReady=true;S.cameraPending=!S.ready;bootStep("camera","done");
+  S.sourceW=E.video.videoWidth;S.sourceH=E.video.videoHeight;E.sourceSize.textContent=`${S.sourceW} × ${S.sourceH}`;
+  showWorkspace(S.ready?"CAMÉRA ACTIVE":"CAMÉRA PRÊTE · IA EN CHARGEMENT");S.paused=false;E.pause.innerHTML="<b>Ⅱ</b><small>PAUSE</small>";
+  if(S.ready)startLoop();else toast("Caméra prête. La détection commencera dès que le modèle sera chargé.");
+ }catch(err){
+  let msg="Impossible d'ouvrir la caméra. Vérifiez les autorisations du navigateur.";
+  if(err.name==="NotAllowedError"||err.name==="PermissionDeniedError")msg="Accès caméra refusé. Autorisez la caméra pour ce site dans les réglages de Safari, puis réessayez.";
+  else if(err.name==="NotFoundError")msg="Aucune caméra détectée. Connectez une webcam ou utilisez une image.";
+  else if(err.name==="NotReadableError")msg="La caméra est utilisée par une autre application. Fermez-la puis réessayez.";
+  else if(!isSecureContext)msg="La caméra nécessite HTTPS ou localhost. Ouvrez la version GitHub Pages sécurisée.";
+  toast(msg,true);S.cameraPending=false;
+ }
+}
+function stopStream(){if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}E.video.srcObject=null;S.cameraReady=false}
+function stopLoop(){S.running=false;if(S.raf)cancelAnimationFrame(S.raf);S.raf=0}
+function sourceElement(){return S.imageMode?E.photo:E.video}
+function startLoop(){stopLoop();S.running=true;const frame=now=>{
+ if(!S.running)return;S.raf=requestAnimationFrame(frame);S.displayFrames++;
+ if(S.lastDisplay&&now-S.lastDisplay>0){const fps=1000/(now-S.lastDisplay);E.displayFps.textContent=fps.toFixed(0)}S.lastDisplay=now;
+ draw(now);
+ if(S.paused||S.busy||!S.model||(!S.imageMode&&E.video.readyState<2))return;
+ const q=cfg[S.quality];if(now-S.lastInfer<q.interval)return;
+ S.busy=true;S.lastInfer=now;const t0=performance.now();
+ (async()=>{try{
+  const source=sourceElement(),w=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
+  if(!w||!h)return;S.sourceW=w;S.sourceH=h;
+  const scale=Math.min(1,q.width/w),aw=Math.max(1,Math.round(w*scale)),ah=Math.max(1,Math.round(h*scale));
+  S.analysis.width=aw;S.analysis.height=ah;S.analysis.getContext("2d",{willReadFrequently:true}).drawImage(source,0,0,aw,ah);
+  let mapped=[];
+  if(S.engineType==="mediapipe"){
+   const result=S.imageMode?(await S.model.setOptions({runningMode:"IMAGE"}),S.model.detect(S.analysis)):(S.model.detectForVideo(S.analysis,Math.max(performance.now(),S.lastInfer+1)));
+   if(S.imageMode)await S.model.setOptions({runningMode:"VIDEO"});
+   mapped=(result.detections||[]).map(d=>{const b=d.boundingBox,c=d.categories?.[0]||{};return{class:c.categoryName||"objet",score:c.score||0,bbox:[b.originX/scale,b.originY/scale,b.width/scale,b.height/scale]}})
+  }else{
+   const pred=await S.model.detect(S.analysis,q.max,Math.max(.05,S.threshold*.62));
+   mapped=pred.map(p=>({class:p.class,score:p.score,bbox:[p.bbox[0]/scale,p.bbox[1]/scale,p.bbox[2]/scale,p.bbox[3]/scale]}));
   }
-
-  async function loadModel() {
-    try {
-      setModelStatus("Chargement du modèle…", "Connexion au moteur TensorFlow.js", 8);
-      if (!window.tf || !window.cocoSsd) throw new Error("Les bibliothèques IA ne sont pas disponibles.");
-      await tf.ready();
-      setModelStatus("Chargement du modèle…", "Optimisation du moteur de détection", 28);
-      try { await tf.setBackend("webgl"); await tf.ready(); }
-      catch (_) { await tf.setBackend("cpu"); await tf.ready(); }
-      setModelStatus("Chargement du modèle…", "Chargement COCO-SSD · MobileNet léger", 48);
-      state.model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
-      // Première inférence à vide : initialise les poids et réduit la latence initiale.
-      const warmup = document.createElement("canvas");
-      warmup.width = 160; warmup.height = 160;
-      await state.model.detect(warmup);
-      state.modelReady = true;
-      setModelStatus("Modèle prêt", "COCO-SSD léger · traitement sur cet appareil", 100, true);
-    } catch (err) {
-      console.error(err);
-      setModelStatus("Modèle indisponible", "Vérifiez Internet puis rechargez la page.", 0, false, true);
-      el.modelDetail.textContent = "Le CDN ou le navigateur n’a pas chargé les composants IA.";
-      showToast("Le modèle IA ne charge pas. Vérifiez la connexion Internet puis rechargez.", true);
-    }
+  const clean=nonMaxSuppression(mapped,.52).filter(p=>p.score>=S.threshold);
+  const t1=performance.now(),duration=t1-t0;S.inferStamps.push(t1);S.inferStamps=S.inferStamps.filter(ts=>t1-ts<2000);
+  E.inferFps.textContent=(S.inferStamps.length/2).toFixed(1);E.latency.textContent=duration.toFixed(0)+" ms";
+  updateTracks(clean,t1);S.lastPreds=clean;
+  if(window.mobilenet && S.tracks.some(t=>!t.learnCheckAt||Date.now()-t.learnCheckAt>2600))classifyVisibleTracks();
+  renderTrackList();updateFocus();E.trackCount.textContent=String(S.tracks.filter(t=>t.alpha>.18).length).padStart(2,"0");
+ }catch(err){console.warn("Détection",err)}finally{S.busy=false}})();
+ };S.raf=requestAnimationFrame(frame)}
+function iou(a,b){const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[0]+a[2],b[0]+b[2]),y2=Math.min(a[1]+a[3],b[1]+b[3]);const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1),u=a[2]*a[3]+b[2]*b[3]-inter;return u?inter/u:0}
+function nonMaxSuppression(arr,threshold){const sorted=arr.slice().sort((a,b)=>b.score-a.score),out=[];while(sorted.length){const best=sorted.shift();out.push(best);for(let i=sorted.length-1;i>=0;i--)if(sorted[i].class===best.class&&iou(sorted[i].bbox,best.bbox)>threshold)sorted.splice(i,1)}return out}
+function updateTracks(preds,now){
+ S.tracks.forEach(t=>t.matched=false);
+ const assignments=[];
+ for(const p of preds){
+  let best=null,bs=0;
+  for(const t of S.tracks){if(t.matched||t.cls!==p.class)continue;const overlap=iou(t.box,p.bbox),dist=Math.hypot((t.box[0]+t.box[2]/2)-(p.bbox[0]+p.bbox[2]/2),(t.box[1]+t.box[3]/2)-(p.bbox[1]+p.bbox[3]/2));const metric=overlap+(dist<Math.max(t.box[2],t.box[3])*.55?.18:0);if(metric>bs){bs=metric;best=t}}
+  if(best&&bs>.13){const dt=Math.max(.03,(now-best.seen)/1000),old=best.box.slice(),motion=p.bbox.map((v,i)=>v-old[i]);best.velocity=motion.map(v=>Math.max(-900,Math.min(900,v/dt)));const cameraMotion=Math.hypot(best.velocity[0],best.velocity[1]);const alpha=Math.max(cameraMotion,S.cameraMotionLevel)>220?.68:.43;best.box=old.map((v,i)=>v*(1-alpha)+p.bbox[i]*alpha);best.score=p.score;best.seen=now;best.missed=0;best.alpha=1;best.matched=true;assignments.push(best)}
+  else{const t={id:S.nextId++,cls:p.class,box:p.bbox.slice(),velocity:[0,0,0,0],score:p.score,seen:now,missed:0,alpha:1,matched:true};S.tracks.push(t);assignments.push(t)}
+ }
+ for(const t of S.tracks){if(!t.matched){t.missed++;t.alpha=Math.max(0,1-t.missed/5)}}
+ S.tracks=S.tracks.filter(t=>t.missed<6);
+ const moving=S.tracks.filter(t=>t.matched&&t.velocity);if(moving.length>=2){const xs=moving.map(t=>t.velocity[0]).sort((a,b)=>a-b),ys=moving.map(t=>t.velocity[1]).sort((a,b)=>a-b);S.cameraMotionLevel=Math.hypot(xs[Math.floor(xs.length/2)],ys[Math.floor(ys.length/2)])}else S.cameraMotionLevel*=.72;
+ // Hystérésis : piste conservée plusieurs inférences manquées avant disparition.
+ assignments.forEach(t=>logDetection(t));
+}
+function getRect(box){
+ const r=E.canvas.getBoundingClientRect(),sw=S.sourceW,sh=S.sourceH;
+ if(!sw||!sh)return{x:0,y:0,w:0,h:0};
+ const scale=S.imageMode?Math.min(r.width/sw,r.height/sh):Math.max(r.width/sw,r.height/sh),rw=sw*scale,rh=sh*scale;
+ if(S.imageMode){const padX=(r.width-rw)/2,padY=(r.height-rh)/2;return{x:box[0]*scale+padX,y:box[1]*scale+padY,w:box[2]*scale,h:box[3]*scale};}
+ const cropX=(rw-r.width)/2,cropY=(rh-r.height)/2;
+ return{x:box[0]*scale-cropX,y:box[1]*scale-cropY,w:box[2]*scale,h:box[3]*scale};
+}
+function draw(now){
+ const ctx=E.canvas.getContext("2d"),r=E.canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
+ for(const t of S.tracks){const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
+ ctx.save();ctx.globalAlpha=a;const c="#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.locked===t.id?18:9;
+ // Cadre principal à coins.
+ ctx.beginPath();ctx.moveTo(p.x,p.y+k);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+k,p.y);ctx.moveTo(p.x+p.w-k,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+k);ctx.moveTo(p.x+p.w,p.y+p.h-k);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-k,p.y+p.h);ctx.moveTo(p.x+k,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-k);ctx.stroke();
+ // Volume pseudo-3D : décalage graphique indicatif, pas une profondeur mesurée.
+ const dx=Math.max(5,Math.min(18,p.w*.08)),dy=-Math.max(5,Math.min(15,p.h*.07));
+ ctx.strokeStyle="#6ceaff99";ctx.lineWidth=.8;ctx.setLineDash([3,4]);ctx.strokeRect(p.x+dx,p.y+dy,p.w,p.h);ctx.setLineDash([]);
+ ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+dx,p.y+dy);ctx.moveTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w+dx,p.y+dy);ctx.moveTo(p.x,p.y+p.h);ctx.lineTo(p.x+dx,p.y+p.h+dy);ctx.moveTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w+dx,p.y+p.h+dy);ctx.stroke();
+ if(S.labels)drawLabel(ctx,t,p);if(S.locked===t.id){ctx.strokeStyle="#d7fbff";ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x+p.w/2,p.y+p.h/2,Math.max(p.w,p.h)*.58,0,Math.PI*2);ctx.stroke()}
+ ctx.restore();
+ }
+ drawOffscreen(ctx,r);
+}
+function drawLabel(ctx,t,p){
+ const obj=byClass[t.cls],name=trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.id}`,category=(obj?.category||"objet").toUpperCase(),conf=t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}% · PROF. ESTIMÉE`;
+ ctx.font="600 11px Manrope";const w=Math.max(ctx.measureText(label).width,ctx.measureText(conf).width)+16,h=34;
+ const x=Math.max(3,Math.min(p.x,rwidth()-w-3)),y=p.y-h-6>=4?p.y-h-6:Math.min(innerHeight-h-4,p.y+p.h+6);
+ ctx.fillStyle="rgba(3,18,32,.91)";ctx.strokeStyle="#62eaffaa";ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(x,y,w,h,3);ctx.fill();ctx.stroke();
+ ctx.fillStyle="#effcff";ctx.fillText(label,x+8,y+13);ctx.font="8px monospace";ctx.fillStyle="#65eaff";ctx.fillText(conf,x+8,y+26);
+}
+function rwidth(){return E.canvas.getBoundingClientRect().width}
+function drawOffscreen(ctx,r){
+ for(const t of S.tracks){const p=getRect(t.box);if(p.x+p.w>0&&p.y+p.h>0&&p.x<r.width&&p.y<r.height)continue;
+  const cx=Math.max(18,Math.min(r.width-18,p.x+p.w/2)),cy=Math.max(55,Math.min(r.height-70,p.y+p.h/2));
+  const angle=Math.atan2(p.y+p.h/2-r.height/2,p.x+p.w/2-r.width/2);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);ctx.fillStyle="#62eaff";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.restore();
+ }
+}
+function trackName(t){return t.learnedName || byClass[t.cls]?.name || t.cls}
+function renderTrackList(){
+ const active=S.tracks.filter(t=>t.alpha>.15).sort((a,b)=>b.score-a.score).slice(0,12);
+ E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.id}</b><small>${esc(o?.category||"Objet")} · confiance ${Math.round(t.score*100)} %</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
+}
+E.tracked.addEventListener("click",e=>{const b=e.target.closest("[data-track]");if(!b)return;S.locked=Number(b.dataset.track);renderTrackList();updateFocus()});
+E.canvas.addEventListener("click",e=>{const r=E.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let nearest=null,dist=Infinity;for(const t of S.tracks){const p=getRect(t.box),cx=p.x+p.w/2,cy=p.y+p.h/2,d=Math.hypot(x-cx,y-cy);if(x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h&&d<dist){nearest=t;dist=d}}if(nearest){S.locked=nearest.id;renderTrackList();updateFocus()}});
+function updateFocus(){
+ let t=S.tracks.find(x=>x.id===S.locked);
+ if(!t){let best=Infinity;for(const x of S.tracks){const p=getRect(x.box),d=Math.hypot(p.x+p.w/2-innerWidth/2,p.y+p.h/2-innerHeight/2);if(d<best){best=d;t=x}}}
+ if(!t){E.focusName.textContent="Aucun objet ciblé";E.focusDesc.textContent="Placez un objet dans le viseur central pour afficher sa fiche descriptive.";E.focusCategory.textContent="CATÉGORIE —";E.focusConfidence.textContent="CONFIANCE —";return}
+ const o=byClass[t.cls];E.focusName.textContent=(o?.name||t.cls)+` #${t.id}`;
+ E.focusDesc.textContent=o?.description||"Objet détecté par le modèle généraliste.";
+ E.focusCategory.textContent=(o?.category||"OBJET").toUpperCase();
+ E.focusConfidence.textContent=`${Math.round(t.score*100)} %`;
+}
+function resizeCanvas(){const r=E.canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.4);E.canvas.width=Math.max(1,Math.round(r.width*dpr));E.canvas.height=Math.max(1,Math.round(r.height*dpr));E.canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);draw(performance.now())}
+function setThreshold(v){S.threshold=Number(v)/100;E.thresholdText.textContent=v+" %";E.thresholdMini.textContent=v+"%"}
+E.threshold.addEventListener("input",()=>setThreshold(E.threshold.value));
+E.quality.value=S.quality;E.quality.addEventListener("change",()=>{S.quality=E.quality.value;localStorage.setItem("scan-quality",S.quality);E.qualityNote.textContent=cfg[S.quality].label;toast("Qualité réglée : "+E.quality.options[E.quality.selectedIndex].text)});
+E.qualityNote.textContent=cfg[S.quality].label;
+E.pause.addEventListener("click",()=>{
+ S.paused=!S.paused;clearTimeout(S.pauseTimer);
+ E.pause.innerHTML=S.paused?"<b>▶</b><small>REPRISE</small>":"<b>Ⅱ</b><small>PAUSE</small>";
+ if(S.paused){toast("Détection en pause.");S.pauseTimer=setTimeout(()=>{if(S.paused&&!S.imageMode&&S.stream){stopStream();S.streamReleased=true;toast("Caméra libérée après la pause. Touchez REPRISE pour la réactiver.")}},45000)}
+ else{toast("Détection reprise.");if(S.streamReleased){S.streamReleased=false;startCamera()}}
+});
+E.flip.addEventListener("click",async()=>{if(S.imageMode)return toast("Bascule caméra indisponible en mode image.");S.facing=S.facing==="environment"?"user":"environment";await startCamera()});
+E.labels.addEventListener("click",()=>{S.labels=!S.labels;E.labels.classList.toggle("selected",S.labels)});
+E.capture.addEventListener("click",captureAnnotated);
+E.fullscreen.addEventListener("click",async()=>{try{if(!document.fullscreenElement)await E.work.requestFullscreen?.();else await document.exitFullscreen()}catch(e){toast("Plein écran non pris en charge par ce navigateur.")}});
+E.importBtn.addEventListener("click",()=>E.file.click());E.imageBtn.addEventListener("click",()=>E.file.click());
+E.file.addEventListener("change",e=>loadImage(e.target.files?.[0]));
+async function loadImage(file){if(!file||!file.type.startsWith("image/"))return;if(!S.ready){toast("Le moteur IA n'est pas prêt. Réessayez après le chargement ou relancez le modèle.",true);return}
+ stopStream();stopLoop();S.tracks=[];S.locked=null;const url=URL.createObjectURL(file);E.photo.onload=()=>{S.imageMode=true;S.paused=false;E.video.classList.add("hidden");E.photo.classList.remove("hidden");S.sourceW=E.photo.naturalWidth;S.sourceH=E.photo.naturalHeight;E.sourceSize.textContent=`${S.sourceW} × ${S.sourceH}`;showWorkspace("MODE IMAGE · ANALYSE LOCALE");startLoop();URL.revokeObjectURL(url)};E.photo.onerror=()=>{URL.revokeObjectURL(url);toast("Image impossible à ouvrir.",true)};E.photo.src=url}
+function captureAnnotated(){
+ const src=sourceElement(),w=S.sourceW,h=S.sourceH;if(!w||!h)return toast("Aucune image à capturer.",true);
+ const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");ctx.drawImage(src,0,0,w,h);
+ for(const t of S.tracks){if(t.alpha<.2)continue;const [x,y,bw,bh]=t.box,k=Math.min(30,Math.max(10,Math.min(bw,bh)*.18));ctx.strokeStyle="#62eaff";ctx.lineWidth=Math.max(2,w/700);ctx.shadowColor="#62eaff";ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(x,y+k);ctx.lineTo(x,y);ctx.lineTo(x+k,y);ctx.moveTo(x+bw-k,y);ctx.lineTo(x+bw,y);ctx.lineTo(x+bw,y+k);ctx.moveTo(x+bw,y+bh-k);ctx.lineTo(x+bw,y+bh);ctx.lineTo(x+bw-k,y+bh);ctx.moveTo(x+k,y+bh);ctx.lineTo(x,y+bh);ctx.lineTo(x,y+bh-k);ctx.stroke();if(S.labels){const label=`${byClass[t.cls]?.name||t.cls} #${t.id} · ${Math.round(t.score*100)}%`;ctx.font=`bold ${Math.max(15,w/75)}px sans-serif`;const fs=Math.max(15,w/75);ctx.fillStyle="#031827dd";ctx.fillRect(x,Math.max(fs+8,y-10)-fs-6,ctx.measureText(label).width+16,fs+10);ctx.fillStyle="#fff";ctx.fillText(label,x+8,Math.max(fs+8,y-10)-2)}}
+ const a=document.createElement("a");a.href=c.toDataURL("image/jpeg",.92);a.download=`scan-stark-${new Date().toISOString().replace(/[:.]/g,"-")}.jpg`;a.click();toast("Capture annotée téléchargée.")}
+E.homeBtn.addEventListener("click",()=>{clearTimeout(S.pauseTimer);stopLoop();stopStream();S.imageMode=false;S.paused=false;S.tracks=[];S.locked=null;E.work.classList.add("hidden");E.home.classList.remove("hidden")});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&S.stream){stopLoop();stopStream();S.streamReleased=true}else if(!document.hidden&&S.streamReleased&&!S.imageMode&&!S.paused){S.streamReleased=false;startCamera()}});
+window.addEventListener("resize",resizeCanvas);window.addEventListener("orientationchange",()=>setTimeout(resizeCanvas,250));
+function currentTargetCanvas(){
+ const t=S.tracks.find(x=>x.id===S.locked)||S.tracks.slice().sort((a,b)=>Math.hypot(a.box[0]+a.box[2]/2-S.sourceW/2,a.box[1]+a.box[3]/2-S.sourceH/2)-Math.hypot(b.box[0]+b.box[2]/2-S.sourceW/2,b.box[1]+b.box[3]/2-S.sourceH/2))[0];
+ if(!t)return null;const c=document.createElement("canvas"),x=Math.max(0,Math.floor(t.box[0])),y=Math.max(0,Math.floor(t.box[1])),w=Math.min(S.sourceW-x,Math.floor(t.box[2])),h=Math.min(S.sourceH-y,Math.floor(t.box[3]));if(w<8||h<8)return null;
+ c.width=224;c.height=224;c.getContext("2d").drawImage(sourceElement(),x,y,w,h,0,0,224,224);return c;
+}
+async function classifyVisibleTracks(){
+ if(!window.ScanStarkLearning||S.classifying)return;S.classifying=true;
+ try{
+  const rows=await ScanStarkLearning.all();if(!rows.length)return;
+  const candidates=S.tracks.filter(t=>t.alpha>.35&&(!t.learnCheckAt||Date.now()-t.learnCheckAt>2600)).slice(0,3);
+  for(const t of candidates){t.learnCheckAt=Date.now();const p=t.box,c=document.createElement("canvas");const x=Math.max(0,Math.floor(p[0])),y=Math.max(0,Math.floor(p[1])),w=Math.min(S.sourceW-x,Math.floor(p[2])),h=Math.min(S.sourceH-y,Math.floor(p[3]));if(w<8||h<8)continue;c.width=224;c.height=224;c.getContext("2d").drawImage(sourceElement(),x,y,w,h,0,0,224,224);
+   const result=await ScanStarkLearning.classify(c);if(result&&result.similarity>=.84){const device=DEVICES.find(d=>d.id===result.deviceId),samplesForDevice=rows.filter(r=>r.deviceId===result.deviceId).length;if(device&&samplesForDevice>=3&&(device.expectedClass==="unknown"||device.expectedClass===t.cls)){t.learnedName=result.label;t.learnedSimilarity=result.similarity}}
   }
-
-  function renderDevices() {
-    const devices = window.STARK_DEVICES || [];
-    el.devices.innerHTML = devices.map(d => `
-      <div class="device-row">
-        <div class="device-icon">${d.icon}</div>
-        <div class="device-info"><strong>${escapeHTML(d.name)}</strong><small>APPAREIL PERSONNEL</small></div>
-        <span class="device-status">${escapeHTML(d.status || "À CONNECTER")}</span>
-      </div>`).join("");
-  }
-  function escapeHTML(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-
-  async function startCamera() {
-    if (!state.modelReady) return showToast("Le modèle IA n’est pas encore prêt.", true);
-    if (!navigator.mediaDevices?.getUserMedia) {
-      return showToast("Caméra non compatible : ouvrez l’application avec Safari récent ou Chrome récent en HTTPS.", true);
-    }
-    stopStream();
-    try {
-      state.imageMode = false;
-      el.image.classList.add("hidden");
-      el.video.classList.remove("hidden");
-      state.stream = await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{ facingMode:{ideal:state.facing}, width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30,max:30} }
-      });
-      el.video.srcObject = state.stream;
-      await el.video.play();
-      state.videoWidth = el.video.videoWidth;
-      state.videoHeight = el.video.videoHeight;
-      enterVision("CAMÉRA ACTIVE");
-      state.paused = false;
-      state.running = true;
-      el.pause.innerHTML = "<span>Ⅱ</span><small>PAUSE</small>";
-      startLoop();
-    } catch (err) {
-      console.error(err);
-      let msg = "Impossible d’activer la caméra. Vérifiez les réglages du navigateur.";
-      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") msg = "Accès refusé : autorisez la caméra dans les réglages du navigateur, puis réessayez.";
-      else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") msg = "Aucune caméra détectée. Connectez une webcam ou utilisez le mode image.";
-      else if (err.name === "NotReadableError") msg = "La caméra est déjà utilisée par une autre application. Fermez-la puis réessayez.";
-      else if (!window.isSecureContext) msg = "La caméra exige une connexion HTTPS (ou localhost). Ouvrez la version GitHub Pages sécurisée.";
-      showToast(msg, true);
-    }
-  }
-
-  function stopStream() {
-    if (state.stream) {
-      state.stream.getTracks().forEach(track => track.stop());
-      state.stream = null;
-    }
-    el.video.srcObject = null;
-  }
-
-  function enterVision(mode) {
-    el.welcome.classList.add("hidden");
-    el.vision.classList.remove("hidden");
-    el.sceneMode.textContent = mode;
-    resizeCanvas();
-    renderDevices();
-  }
-
-  function stopLoop() {
-    state.running = false;
-    if (state.raf) cancelAnimationFrame(state.raf);
-    state.raf = 0;
-    state.detectBusy = false;
-  }
-
-  function startLoop() {
-    stopLoop();
-    state.running = true;
-    const tick = async (now) => {
-      if (!state.running) return;
-      state.raf = requestAnimationFrame(tick);
-      if (state.paused || state.imageMode || state.detectBusy || !state.model || el.video.readyState < 2) {
-        drawTracks(performance.now());
-        return;
-      }
-      // Cadence adaptative : une inférence à la fois, intervalle minimal pour préserver l'iPhone.
-      if (now - state.lastInference < 110) { drawTracks(performance.now()); return; }
-      state.detectBusy = true;
-      state.lastInference = now;
-      const started = performance.now();
-      try {
-        const preds = await state.model.detect(el.video, 30, state.threshold);
-        const duration = performance.now() - started;
-        state.fpsSamples.push(1000 / Math.max(1, duration));
-        if (state.fpsSamples.length > 12) state.fpsSamples.shift();
-        el.fps.textContent = (state.fpsSamples.reduce((a,b)=>a+b,0)/state.fpsSamples.length).toFixed(1);
-        updateTracks(preds, performance.now());
-        updateDetectionList(preds);
-        el.count.textContent = String(preds.length).padStart(2,"0");
-      } catch (err) { console.warn("Inférence ignorée", err); }
-      finally { state.detectBusy = false; }
-      drawTracks(performance.now());
-    };
-    state.raf = requestAnimationFrame(tick);
-  }
-
-  function pauseDetection() {
-    state.paused = !state.paused;
-    clearTimeout(state.pauseTimer);
-    if (state.paused) {
-      // Après 45 s de pause, libère le matériel caméra. La reprise redemandera le flux.
-      el.pause.innerHTML = "<span>▶</span><small>REPRISE</small>";
-      showToast("Détection en pause. La caméra sera libérée après 45 secondes.");
-      state.pauseTimer = setTimeout(() => {
-        if (state.paused && !state.imageMode && state.stream) {
-          stopStream();
-          state.streamReleased = true;
-          showToast("Caméra libérée après la pause. Touchez REPRISE pour la réactiver.");
-        }
-      }, 45000);
-    } else {
-      el.pause.innerHTML = "<span>Ⅱ</span><small>PAUSE</small>";
-      if (state.streamReleased) {
-        state.streamReleased = false;
-        startCamera();
-      } else {
-        showToast("Détection reprise.");
-      }
-    }
-  }
-
-  async function flipCamera() {
-    if (state.imageMode) return showToast("Le changement de caméra est disponible en mode caméra.");
-    state.facing = state.facing === "environment" ? "user" : "environment";
-    await startCamera();
-  }
-
-  function resizeCanvas() {
-    const rect = el.canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    el.canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    el.canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    const ctx = el.canvas.getContext("2d");
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    drawTracks(performance.now());
-  }
-
-  // Convertit les coordonnées natives du modèle en coordonnées CSS du viewport.
-  // Le calcul reproduit précisément object-fit: cover (échelle + recadrage centré).
-  function sourceToViewport(box, sourceW, sourceH) {
-    const rect = el.canvas.getBoundingClientRect();
-    const scale = Math.max(rect.width / sourceW, rect.height / sourceH);
-    const renderedW = sourceW * scale, renderedH = sourceH * scale;
-    const cropX = (renderedW - rect.width) / 2;
-    const cropY = (renderedH - rect.height) / 2;
-    return {
-      x: box[0] * scale - cropX,
-      y: box[1] * scale - cropY,
-      w: box[2] * scale,
-      h: box[3] * scale
-    };
-  }
-
-  function updateTracks(predictions, now) {
-    const candidates = predictions.filter(p => p.score >= state.threshold).map(p => ({
-      className:p.class, score:p.score, box:p.bbox.slice(), seen:now, alpha:1, matched:false
-    }));
-    // Association gloutonne par classe + proximité du centre/IoU : identifiants stables.
-    for (const track of state.tracks) track.matched = false;
-    for (const item of candidates) {
-      let best = null, bestScore = 0;
-      for (const track of state.tracks) {
-        if (track.matched || track.className !== item.className) continue;
-        const score = intersectionOverUnion(track.box, item.box);
-        if (score > bestScore) { bestScore = score; best = track; }
-      }
-      if (best && bestScore > 0.12) {
-        best.box = best.box.map((v,i) => v * 0.58 + item.box[i] * 0.42);
-        best.score = item.score;
-        best.seen = now; best.alpha = 1; best.matched = true;
-      } else {
-        state.tracks.push({...item, id:state.nextTrackId++, matched:true});
-      }
-    }
-    state.tracks = state.tracks.filter(t => now - t.seen < 850);
-    for (const t of state.tracks) if (!t.matched) t.alpha = Math.max(0, 1 - (now - t.seen) / 850);
-    state.lastPredictions = predictions;
-  }
-
-  function intersectionOverUnion(a,b) {
-    const x1=Math.max(a[0],b[0]), y1=Math.max(a[1],b[1]);
-    const x2=Math.min(a[0]+a[2],b[0]+b[2]), y2=Math.min(a[1]+a[3],b[1]+b[3]);
-    const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);
-    const union=a[2]*a[3]+b[2]*b[3]-inter;
-    return union ? inter/union : 0;
-  }
-
-  function drawTracks(now) {
-    const ctx = el.canvas.getContext("2d");
-    const rect = el.canvas.getBoundingClientRect();
-    ctx.clearRect(0,0,rect.width,rect.height);
-    if (!state.tracks.length) return;
-    for (const t of state.tracks) {
-      const p = sourceToViewport(t.box, state.imageMode ? el.image.naturalWidth : el.video.videoWidth, state.imageMode ? el.image.naturalHeight : el.video.videoHeight);
-      if (p.x+p.w < 0 || p.y+p.h < 0 || p.x > rect.width || p.y > rect.height) continue;
-      const a = Math.max(0,Math.min(1,t.alpha));
-      ctx.save(); ctx.globalAlpha=a;
-      const color="#61edff";
-      const corner=Math.max(10,Math.min(22,Math.min(p.w,p.h)*.22));
-      ctx.strokeStyle=color; ctx.lineWidth=1.6; ctx.shadowColor=color; ctx.shadowBlur=10;
-      ctx.beginPath();
-      // Quatre coins lumineux, sans rectangle plein.
-      ctx.moveTo(p.x,p.y+corner);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+corner,p.y);
-      ctx.moveTo(p.x+p.w-corner,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+corner);
-      ctx.moveTo(p.x+p.w,p.y+p.h-corner);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-corner,p.y+p.h);
-      ctx.moveTo(p.x+corner,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-corner);
-      ctx.stroke();
-      ctx.fillStyle="#49dcff";ctx.shadowBlur=0;ctx.fillRect(p.x-2,p.y-2,4,4);
-      if (state.labels) drawLabel(ctx,t,p,a);
-      ctx.restore();
-    }
-  }
-
-  function drawLabel(ctx,t,p,alpha) {
-    const fr=CLASS_FR[t.className] || capitalize(t.className.replace(/_/g," "));
-    const macHint=t.className==="laptop" ? " · MACBOOK POSSIBLE" : "";
-    const title=`${fr} #${t.id}`;
-    const confidence=`${Math.round(t.score*100)} %${macHint}`;
-    ctx.font="600 11px Manrope, sans-serif";
-    const titleW=ctx.measureText(title).width;
-    ctx.font="9px monospace";
-    const confW=ctx.measureText(confidence).width;
-    const w=Math.max(titleW,confW)+18, h=34;
-    const x=Math.max(4,Math.min(p.x,ctx.canvas.clientWidth-w-4));
-    const y=p.y-h-7>=4?p.y-h-7:Math.min(ctx.canvas.clientHeight-h-4,p.y+p.h+7);
-    ctx.fillStyle="rgba(3,19,33,.88)";ctx.strokeStyle="rgba(91,234,255,.78)";ctx.lineWidth=.8;
-    ctx.beginPath();ctx.roundRect(x,y,w,h,3);ctx.fill();ctx.stroke();
-    ctx.fillStyle="#e9fcff";ctx.font="600 11px Manrope, sans-serif";ctx.fillText(title,x+8,y+13);
-    ctx.fillStyle="#62eaff";ctx.font="9px monospace";ctx.fillText(confidence,x+8,y+26);
-    ctx.strokeStyle="rgba(91,234,255,.7)";ctx.lineWidth=.8;ctx.beginPath();
-    const anchorX=Math.max(x+6,Math.min(p.x+p.w/2,x+w-6));
-    if(y<p.y) {ctx.moveTo(anchorX,y+h);ctx.lineTo(anchorX,p.y-2);}
-    else {ctx.moveTo(anchorX,y);ctx.lineTo(anchorX,p.y+p.h+2);}
-    ctx.stroke();
-  }
-  function capitalize(s){return s.charAt(0).toUpperCase()+s.slice(1);}
-
-  function updateDetectionList(predictions) {
-    const sorted=predictions.filter(p=>p.score>=state.threshold).sort((a,b)=>b.score-a.score).slice(0,8);
-    if (!sorted.length) {
-      el.list.innerHTML='<div class="empty-state"><span>⌖</span><p>Aucun objet au-dessus du seuil.</p></div>';
-      return;
-    }
-    // Associer l'identifiant le plus proche de la détection pour la liste.
-    el.list.innerHTML=sorted.map((p,i)=>{
-      const match=state.tracks.filter(t=>t.className===p.class).sort((a,b)=>boxDistance(a.box,p.bbox)-boxDistance(b.box,p.bbox))[0];
-      const name=CLASS_FR[p.class]||capitalize(p.class.replace(/_/g," "));
-      return `<div class="detection-item"><span class="detection-index">${String(i+1).padStart(2,"0")}</span><div class="detection-name"><strong>${escapeHTML(name)}${match?` #${match.id}`:""}</strong><small>${escapeHTML(p.class)}</small></div><span class="detection-confidence">${Math.round(p.score*100)}%</span></div>`;
-    }).join("");
-  }
-  function boxDistance(a,b){return Math.hypot((a[0]+a[2]/2)-(b[0]+b[2]/2),(a[1]+a[3]/2)-(b[1]+b[3]/2));}
-
-  async function importImage(file) {
-    if (!file || !file.type.startsWith("image/")) return;
-    if (!state.modelReady) return showToast("Attendez que le modèle IA soit prêt.",true);
-    stopStream(); stopLoop();
-    const url=URL.createObjectURL(file);
-    el.image.onload=async()=>{
-      state.imageMode=true;state.paused=false;
-      el.video.classList.add("hidden");el.image.classList.remove("hidden");
-      enterVision("MODE IMAGE · TEST LOCAL");
-      el.resolution.textContent=`${el.image.naturalWidth} × ${el.image.naturalHeight}`;
-      state.videoWidth=el.image.naturalWidth;state.videoHeight=el.image.naturalHeight;
-      try{
-        const preds=await state.model.detect(el.image,30,state.threshold);
-        state.fpsSamples=[0];el.fps.textContent="—";
-        updateTracks(preds,performance.now());updateDetectionList(preds);
-        el.count.textContent=String(preds.length).padStart(2,"0");
-        drawTracks(performance.now());
-        showToast(`${preds.length} objet(s) détecté(s) sur l’image.`);
-      }catch(err){console.error(err);showToast("Impossible d’analyser cette image.",true);}
-      URL.revokeObjectURL(url);
-    };
-    el.image.onerror=()=>{URL.revokeObjectURL(url);showToast("Cette image ne peut pas être ouverte.",true);};
-    el.image.src=url;
-    el.sceneMode.textContent="MODE IMAGE · TEST LOCAL";
-  }
-
-  function captureAnnotated() {
-    const source=state.imageMode?el.image:el.video;
-    const sw=state.imageMode?el.image.naturalWidth:el.video.videoWidth;
-    const sh=state.imageMode?el.image.naturalHeight:el.video.videoHeight;
-    if(!sw||!sh)return showToast("Aucune image disponible pour la capture.",true);
-    const out=document.createElement("canvas");out.width=sw;out.height=sh;
-    const ctx=out.getContext("2d");ctx.drawImage(source,0,0,sw,sh);
-    // Dessin dans les coordonnées de la source : la capture ne dépend pas du recadrage écran.
-    for(const t of state.tracks){
-      if(performance.now()-t.seen>850)continue;
-      const [x,y,w,h]=t.box;const c=Math.max(12,Math.min(35,Math.min(w,h)*.22));
-      ctx.save();ctx.strokeStyle="#61edff";ctx.lineWidth=Math.max(2,sw/700);ctx.shadowColor="#61edff";ctx.shadowBlur=12;
-      ctx.beginPath();ctx.moveTo(x,y+c);ctx.lineTo(x,y);ctx.lineTo(x+c,y);ctx.moveTo(x+w-c,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+c);ctx.moveTo(x+w,y+h-c);ctx.lineTo(x+w,y+h);ctx.lineTo(x+w-c,y+h);ctx.moveTo(x+c,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x,y+h-c);ctx.stroke();
-      if(state.labels){const label=`${CLASS_FR[t.className]||capitalize(t.className)} #${t.id} · ${Math.round(t.score*100)} %`;ctx.font=`bold ${Math.max(15,sw/75)}px sans-serif`;const fs=Math.max(15,sw/75);const tw=ctx.measureText(label).width;const ly=Math.max(fs+8,y-10);ctx.fillStyle="rgba(3,19,33,.88)";ctx.fillRect(x,ly-fs-6,tw+16,fs+10);ctx.fillStyle="#eaffff";ctx.fillText(label,x+8,ly-2);}
-      ctx.restore();
-    }
-    const a=document.createElement("a");a.download=`scan-stark-${new Date().toISOString().replace(/[:.]/g,"-")}.jpg`;a.href=out.toDataURL("image/jpeg",.92);a.click();
-    showToast("Capture annotée enregistrée.");
-  }
-
-  async function toggleFullscreen(){
-    try{
-      if(!document.fullscreenElement) await el.vision.requestFullscreen?.();
-      else await document.exitFullscreen();
-    }catch(_){showToast("Le plein écran n’est pas disponible dans ce navigateur.");}
-  }
-
-  function exitVision(){
-    clearTimeout(state.pauseTimer);
-    stopLoop();stopStream();state.imageMode=false;state.paused=false;state.streamReleased=false;state.tracks=[];state.fpsSamples=[];
-    el.vision.classList.add("hidden");el.welcome.classList.remove("hidden");
-    el.image.classList.add("hidden");el.video.classList.remove("hidden");
-    el.count.textContent="00";el.fps.textContent="0.0";el.list.innerHTML='<div class="empty-state"><span>⌖</span><p>En attente de données visuelles…</p></div>';
-  }
-
-  function updateClock(){el.clock.textContent=new Date().toLocaleTimeString("fr-FR",{hour12:false});}
-  setInterval(updateClock,500);updateClock();
-  el.start.addEventListener("click",startCamera);
-  el.importWelcome.addEventListener("click",()=>el.imageInput.click());
-  el.newImage.addEventListener("click",()=>el.imageInput.click());
-  el.imageInput.addEventListener("change",e=>importImage(e.target.files?.[0]));
-  el.pause.addEventListener("click",pauseDetection);
-  el.flip.addEventListener("click",flipCamera);
-  el.labels.addEventListener("click",()=>{state.labels=!state.labels;el.labels.classList.toggle("active",state.labels);drawTracks(performance.now());});
-  el.capture.addEventListener("click",captureAnnotated);
-  el.fullscreen.addEventListener("click",toggleFullscreen);
-  el.exit.addEventListener("click",exitVision);
-  el.threshold.addEventListener("input",()=>{
-    state.threshold=Number(el.threshold.value)/100;
-    el.thresholdValue.textContent=`${el.threshold.value} %`;el.thresholdMini.textContent=`${el.threshold.value}%`;
-  });
-  window.addEventListener("resize",resizeCanvas);
-  window.addEventListener("orientationchange",()=>setTimeout(resizeCanvas,250));
-  document.addEventListener("visibilitychange",()=>{
-    if(document.hidden && state.stream){stopLoop();state.running=false;stopStream();state.streamReleased=true;}
-    else if(!document.hidden && state.streamReleased && !state.paused && !state.imageMode){state.streamReleased=false;startCamera();}
-    else if(!document.hidden && state.stream && !state.paused)startLoop();
-  });
-
-  // Démarrage du chargement IA dès l'écran d'accueil, avant la demande caméra.
-  renderDevices();
-  loadModel();
+ }catch(e){console.warn("Classification personnalisée indisponible",e)}finally{S.classifying=false}
+}
+async function loadLearningLib(){
+ if(!window.tf)await loadAny(CDN.tf,"tf");
+ if(!window.mobilenet){for(const url of CDN.mobile){try{await addScript(url);if(window.mobilenet)break}catch(e){}}}
+ if(!window.mobilenet)throw new Error("Le module MobileNet d'apprentissage ne peut pas être téléchargé.");
+ if(tf.getBackend()==="")await tf.setBackend("webgl");await tf.ready();return true;
+}
+async function refreshLearned(){
+ try{
+  const rows=await ScanStarkLearning.all();const counts={};rows.forEach(x=>counts[x.deviceId]=(counts[x.deviceId]||0)+1);
+  DEVICES.forEach(d=>{const target=document.querySelector(`[data-count="${d.id}"]`);if(target)target.textContent=counts[d.id]||0});
+  E.learnCount.textContent=rows.length+" échantillon(s) au total";
+  E.learnedList.innerHTML=DEVICES.map(d=>`<div class="learned-row"><span>${esc(d.name)} · ${counts[d.id]||0} échantillon(s)</span><button data-remove="${d.id}">EFFACER</button></div>`).join("");
+ }catch(e){E.learnStatus.textContent="Stockage local indisponible";E.learnedList.textContent=e.message}
+}
+E.learnedList.addEventListener("click",async e=>{const b=e.target.closest("[data-remove]");if(!b)return;await ScanStarkLearning.remove(b.dataset.remove);await refreshLearned();toast("Échantillons de cet appareil supprimés.")});
+E.createLearnObject.addEventListener("click",()=>{
+ const name=prompt("Nom de l'objet ou de l'appareil à apprendre :");if(!name||!name.trim())return;
+ const id="custom-"+Date.now();const customDevice={id,name:name.trim(),type:"Objet personnalisé",expectedClass:"unknown",keywords:[name.trim().toLowerCase()],icon:"◇",status:"À CONNECTER",sampleCount:0};
+ DEVICES.push(customDevice);try{const saved=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");saved.push(customDevice);localStorage.setItem("scan-custom-devices",JSON.stringify(saved))}catch(e){}
+ E.learnDevice.add(new Option(name.trim(),id));E.learnDevice.value=id;renderDevices();toast("Fiche locale créée. Capturez ensuite plusieurs angles.");
+});
+E.captureSample.addEventListener("click",async()=>{
+ if(!S.ready||!S.tracks.length)return toast("Aucun objet détecté. Cadrez d'abord l'appareil à apprendre.",true);
+ try{E.learnStatus.textContent="Chargement du module d'empreintes…";await loadLearningLib();await ScanStarkLearning.loadNet(s=>E.learnStatus.textContent=s);
+  const c=currentTargetCanvas();if(!c)return toast("Impossible d'extraire l'objet ciblé.",true);
+  const d=DEVICES.find(x=>x.id===E.learnDevice.value);await ScanStarkLearning.add(d.id,d.name,c);E.learnStatus.textContent="Échantillon enregistré localement";await refreshLearned();toast("Échantillon ajouté pour "+d.name+".");
+ }catch(e){console.error(e);E.learnStatus.textContent=e.message;toast("Apprentissage indisponible : "+e.message,true)}
+});
+E.exportLearn.addEventListener("click",async()=>{try{const data=await ScanStarkLearning.exportJSON(),a=document.createElement("a"),u=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.href=u;a.download="scan-stark-apprentissage.json";a.click();URL.revokeObjectURL(u)}catch(e){toast("Export impossible : "+e.message,true)}});
+E.importLearn.addEventListener("click",()=>E.learnFile.click());
+E.learnFile.addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{await ScanStarkLearning.importJSON(await f.text());await refreshLearned();toast("Base d'apprentissage importée.")}catch(err){toast("Import refusé : "+err.message,true)}});
+async function maybeClassifyLearned(){
+ // Classification optionnelle, à faible fréquence. Elle ne remplace jamais la classe générique sans forte similarité.
+ if(!window.mobilenet||!S.tracks.length||!S.ready)return;
+}
+E.retry.addEventListener("click",()=>loadModel());
+E.camera.addEventListener("click",startCamera);
+renderDevices();setThreshold(E.threshold.value);
+loadModel();
 })();
