@@ -84,3 +84,12 @@
   .modal-layer{align-items:flex-end}
   .settings-grid button{min-height:52px;font-size:15px;text-align:left;padding:10px 14px}
 }
+
+/* V6 assistant vocal */
+.voice-bar{position:absolute;z-index:9;left:10px;right:10px;bottom:calc(150px + env(safe-area-inset-bottom));background:rgba(3,18,32,.93);border:1px solid #62eaff88;border-radius:14px;padding:10px 14px;color:#c9f4ff}
+.voice-bar span{display:block;font-size:12px;color:#8fd8f2}
+.voice-bar b{display:block;font-size:15px;margin-top:2px}
+.voice-text-row{display:flex;gap:6px}.voice-text-row input{flex:1}.voice-text-row button{padding:0 16px}
+#voiceBtn.listening{background:#7a1030;border:1px solid #ff5d8f!important;border-radius:10px;animation:voicePulse 1s infinite}
+@keyframes voicePulse{50%{box-shadow:0 0 18px #ff5d8f}}
+@media (max-width:820px){.dock-btn{width:62px}}

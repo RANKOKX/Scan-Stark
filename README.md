@@ -1,4 +1,4 @@
-# Scan Stark — V5
+# Scan Stark — V6
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -121,3 +121,13 @@ basse regroupant toutes les fonctions (scan, apprentissage, bases, historique,
 caméra, réglages, diagnostic), panneaux latéraux masqués sur mobile au profit
 d'une carte cible compacte et d'un bouton « Objets détectés ». Aucune fonction
 supprimée.
+
+## V6 — assistant vocal local
+
+Bouton **VOIX** dans le dock : reconnaissance vocale française du navigateur
+(Web Speech API, dictée Apple sur iOS) et réponses parlées avec la voix du
+téléphone. Commandes : « qu'est-ce que tu vois », « c'est quoi ça »,
+« où est le clavier », « lance le scan approfondi », « prends une photo »,
+« apprends cet objet », « aide »… Question écrite possible dans le menu.
+Aucune clé API, aucun coût ; les réponses sont calculées localement à partir
+des détections.

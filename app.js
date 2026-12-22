@@ -459,7 +459,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=5.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=6.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -551,4 +551,115 @@ E.deepBtn.addEventListener("click",()=>{if(S.deepFrozen&&!S.deepBusy){openModal(
 E.openDeepBtn.addEventListener("click",()=>{closeModal();openDeep()});
 E.deepLaunch.addEventListener("click",launchDeep);
 E.deepCancel.addEventListener("click",exitDeep);
+
+/* ===== Assistant vocal local (Web Speech API, gratuit) ===== */
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/['’]/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function speak(text){
+ const bar=$("voiceBar");bar.classList.remove("hidden");$("voiceAnswer").textContent=text;
+ clearTimeout(S.voiceBarTimer);S.voiceBarTimer=setTimeout(()=>bar.classList.add("hidden"),9000);
+ try{
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);u.lang="fr-FR";u.rate=1.02;
+  const v=speechSynthesis.getVoices().find(x=>x.lang&&x.lang.toLowerCase().startsWith("fr"));
+  if(v)u.voice=v;
+  speechSynthesis.speak(u);
+ }catch(e){console.warn("Synthèse vocale",e)}
+}
+function visibleTracks(){return S.tracks.filter(t=>t.alpha>.18).sort((x,y)=>y.score-x.score)}
+function describeScene(){
+ const ts=visibleTracks();
+ if(!ts.length)return "Je ne vois aucun objet pour le moment. Vise une scène bien éclairée, ou lance le scan approfondi.";
+ const counts={};ts.forEach(t=>{const n=trackName(t);counts[n]=(counts[n]||0)+1});
+ const list=Object.entries(counts).slice(0,8).map(([n,c])=>c>1?c+" "+n:n).join(", ");
+ return "Je vois "+ts.length+" objet"+(ts.length>1?"s":"")+" : "+list+".";
+}
+function focusedTrack(){
+ return S.tracks.find(t=>t.id===S.locked)||visibleTracks().slice().sort((x,y)=>
+  Math.hypot(x.box[0]+x.box[2]/2-S.sourceW/2,x.box[1]+x.box[3]/2-S.sourceH/2)-
+  Math.hypot(y.box[0]+y.box[2]/2-S.sourceW/2,y.box[1]+y.box[3]/2-S.sourceH/2))[0];
+}
+function positionOf(t){
+ const cx=(t.box[0]+t.box[2]/2)/Math.max(1,S.sourceW),cy=(t.box[1]+t.box[3]/2)/Math.max(1,S.sourceH);
+ const h=cx<.36?"à gauche":cx>.64?"à droite":"au centre";
+ const v=cy<.36?", en haut":cy>.64?", en bas":"";
+ return h+v;
+}
+function findTrack(query){
+ const q=norm(query);
+ return visibleTracks().find(t=>{
+  const names=[trackName(t),byClass[t.cls]?.name||"",...(byClass[t.cls]?.synonyms||[])];
+  return names.some(n=>n&&q.includes(norm(n)));
+ });
+}
+function handleVoice(raw){
+ const heard=String(raw||"").trim();if(!heard)return;
+ $("voiceBar").classList.remove("hidden");$("voiceHeard").textContent="« "+heard+" »";
+ const q=norm(heard);diag("Assistant vocal : "+heard);
+ const say=t=>speak(t);
+ if(/scan approfondi|analyse approfondie|mode profond|lance.*profond/.test(q)){
+   say("Je lance le scan approfondi. Quelques secondes.");
+   if(S.deepFrozen&&!S.deepBusy){openModal("deepModal");launchDeep()}
+   else{openDeep();setTimeout(()=>{if(S.deepFrozen)launchDeep()},350)}
+   return;
+ }
+ if(/retour au direct|mode direct|reprends le direct/.test(q)){
+   if(S.deepFrozen){exitDeep();say("Retour au mode direct.")}else say("Tu es déjà en mode direct.");
+   return;
+ }
+ if(/qu est ce que tu vois|que vois tu|decris|qu est ce qu il y a/.test(q)){say(describeScene());return}
+ if(/combien d objets|combien tu vois/.test(q)){const n=visibleTracks().length;say("Je vois "+n+" objet"+(n>1?"s":"")+" en ce moment.");return}
+ if(/c est quoi|qu est ce que c est|quel est cet objet/.test(q)){
+   const t=focusedTrack();
+   if(!t){say("Je ne cible aucun objet. Place un objet au centre du viseur.");return}
+   const o=byClass[t.cls];
+   say("C'est "+trackName(t)+", "+positionOf(t)+", avec "+Math.round(t.score*100)+" pour cent de confiance."+(o?.description?" "+o.description:""));
+   return;
+ }
+ if(/ou est|ou se trouve|trouve/.test(q)){
+   const t=findTrack(heard);
+   if(t){S.locked=t.id;renderTrackList();updateFocus();say(trackName(t)+" est "+positionOf(t)+" de l'image. Je l'ai ciblé.")}
+   else say("Je ne le vois pas en mode direct. Essaie le scan approfondi, il connaît beaucoup plus d'objets.");
+   return;
+ }
+ if(/photo|capture/.test(q)){captureAnnotated();say("Photo annotée enregistrée.");return}
+ if(/^pause|mets en pause|arrete/.test(q)){if(!S.paused)E.pause.click();say("Détection en pause.");return}
+ if(/reprends|continue|relance/.test(q)){if(S.paused)E.pause.click();say("Je reprends la détection.");return}
+ if(/apprends|apprentissage/.test(q)){openModal("learnModal");say("Voici l'apprentissage. Choisis ton appareil et capture plusieurs angles.");return}
+ if(/mes appareils|appareils connus/.test(q)){openModal("devicesModal");say("Voici tes appareils connus. Leur statut reste à connecter.");return}
+ if(/historique/.test(q)){openModal("historyModal");say("Voici ton historique local.");return}
+ if(/base d objets|bibliotheque/.test(q)){openModal("databaseModal");say("Voici la base des 80 objets du mode direct.");return}
+ if(/reglages|parametres/.test(q)){openModal("settingsModal");say("Voici les réglages.");return}
+ if(/menu/.test(q)){openModal("menuModal");say("Voici le menu.");return}
+ if(/bonjour|salut|qui es tu/.test(q)){say("Bonjour Gabriel. Je suis Scan Stark, ton assistant visuel local. Demande-moi ce que je vois, ou lance le scan approfondi.");return}
+ if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, où est le clavier, lance le scan approfondi, prends une photo, ou apprends cet objet.");return}
+ const t=findTrack(heard);
+ if(t){S.locked=t.id;renderTrackList();updateFocus();say("Oui, je vois "+trackName(t)+", "+positionOf(t)+", à "+Math.round(t.score*100)+" pour cent.");return}
+ say("Je n'ai pas compris. Essaie : qu'est-ce que tu vois, c'est quoi ça, ou lance le scan approfondi.");
+}
+let recognition=null,listening=false;
+$("voiceBtn").addEventListener("click",()=>{
+ // Amorçage synthèse vocale dans le geste utilisateur (exigé par iOS).
+ try{if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){}
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){toast("Reconnaissance vocale non disponible ici : écris ta question dans le menu.",true);openModal("menuModal");return}
+ if(listening&&recognition){recognition.stop();return}
+ recognition=new SR();recognition.lang="fr-FR";recognition.interimResults=false;recognition.maxAlternatives=3;
+ recognition.onstart=()=>{listening=true;$("voiceBtn").classList.add("listening");
+  $("voiceBar").classList.remove("hidden");$("voiceHeard").textContent="🎙 Je t'écoute…";$("voiceAnswer").textContent=""};
+ recognition.onresult=e=>{
+   const alts=[...e.results[0]].map(r=>r.transcript);
+   handleVoice(alts[0]);
+ };
+ recognition.onerror=e=>{
+   listening=false;$("voiceBtn").classList.remove("listening");
+   const msg=e.error==="not-allowed"?"Micro refusé : autorise le micro pour ce site dans Safari.":
+     e.error==="no-speech"?"Je n'ai rien entendu, réessaie.":"Reconnaissance vocale interrompue ("+e.error+").";
+   toast(msg,true);$("voiceAnswer").textContent=msg;
+ };
+ recognition.onend=()=>{listening=false;$("voiceBtn").classList.remove("listening")};
+ try{recognition.start()}catch(e){toast("Micro indisponible : "+e.message,true)}
+});
+$("voiceAskBtn").addEventListener("click",()=>{const v=$("voiceText").value;closeModal();handleVoice(v)});
+$("voiceText").addEventListener("keydown",e=>{if(e.key==="Enter")$("voiceAskBtn").click()});
 })();
