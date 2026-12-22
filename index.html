@@ -5,19 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V3.1</title>
+<title>Scan Stark — V4</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=3.1">
-<script defer src="objects-db.js?v=3.1"></script>
-<script defer src="devices-db.js?v=3.1"></script>
-<script defer src="learning.js?v=3.1"></script>
-<script defer src="app.js?v=3.1"></script>
+<link rel="stylesheet" href="styles.css?v=4.0">
+<script defer src="objects-db.js?v=4.0"></script>
+<script defer src="devices-db.js?v=4.0"></script>
+<script defer src="learning.js?v=4.0"></script>
+<script defer src="deep-labels.js?v=4.0"></script>
+<script defer src="app.js?v=4.0"></script>
 </head>
 <body>
 <main id="app">
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V3.1</span></h1></div><span class="version">V3.1</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V4</span></h1></div><span class="version">V4</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -55,7 +56,7 @@
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V3.1</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V4</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -92,6 +93,7 @@
       <button id="flipBtn" class="dock-btn"><b>⇄</b><small>CAMÉRA</small></button>
       <button id="labelsBtn" class="dock-btn selected"><b>⌗</b><small>ÉTIQUETTES</small></button>
       <button id="captureBtn" class="dock-btn"><b>◎</b><small>CAPTURE</small></button>
+      <button id="deepBtn" class="dock-btn"><b>◉</b><small>PROFOND</small></button>
       <button id="fullscreenBtn" class="dock-btn"><b>⛶</b><small>ÉCRAN</small></button>
       <button id="importBtn" class="dock-btn"><b>▧</b><small>IMAGE</small></button>
     </div>
@@ -132,6 +134,16 @@
     <div id="learnedList" class="learned-list"></div>
     <p class="modal-note">La reconnaissance personnalisée reste expérimentale et s'active seulement après chargement du module d'empreintes MobileNet.</p>
   </section>
+  <section id="deepModal" class="modal hidden">
+    <div class="modal-head"><div><small>SCAN APPROFONDI / VOCABULAIRE OUVERT</small><h2>Analyse approfondie</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">L'image est figée. Un deuxième modèle (OWL-ViT) cherche <b id="deepCount">plus de 150 objets</b> au-delà des 80 du mode direct : manette, casque VR, tour PC, volant… L'analyse prend quelques secondes et reste 100 % locale.</p>
+    <p class="modal-note">Premier lancement : téléchargement d'environ <b>155 Mo</b> (Wi-Fi conseillé), ensuite le modèle reste en cache sur l'appareil.</p>
+    <label class="field-label">CHERCHER AUSSI (OPTIONNEL, EN ANGLAIS DE PRÉFÉRENCE)</label>
+    <input id="deepQuery" class="search" placeholder="ex. red cap, gaming mouse, plant…">
+    <div class="deep-progress hidden" id="deepProgressWrap"><div class="deep-bar"><i id="deepBar"></i></div><small id="deepStatus">Préparation…</small></div>
+    <div class="learn-actions"><button id="deepLaunch" class="primary">◉ LANCER L'ANALYSE</button><button id="deepCancel" class="outline">RETOUR AU DIRECT</button></div>
+    <p class="modal-note">Les scores du scan approfondi sont naturellement plus bas que ceux du mode direct : un objet à 15 % peut être réel. Vérifiez visuellement les cadres.</p>
+  </section>
   <section id="diagnosticsModal" class="modal hidden">
 <div class="modal-head"><div><small>OUTILS DE DÉBOGAGE / LOCAL</small><h2>Journal diagnostic</h2></div><button class="close-modal">×</button></div>
 <p class="modal-intro">Les dernières étapes, durées et erreurs de chargement sont conservées sur cet appareil. Aucune image ni vidéo n'est journalisée.</p>
@@ -141,7 +153,7 @@
     <div class="modal-head"><div><small>PARAMÈTRES SYSTÈME</small><h2>Réglages & historique</h2></div><button class="close-modal">×</button></div>
     <div class="settings-grid">
       <button data-open="historyModal">◷　Historique local</button><button data-open="learnModal">✳　Apprendre un objet</button>
-      <button data-open="databaseModal">⌕　Base d'objets</button><button data-open="devicesModal">▣　Appareils connus</button><button id="retryMediaPipeBtn">↻　Réessayer MediaPipe</button><button id="useFastModelBtn">⚡　Utiliser COCO-SSD rapide</button><button id="openDiagnosticsBtn">⌁　Journal diagnostic</button>
+      <button id="openDeepBtn">◉　Scan approfondi</button><button data-open="databaseModal">⌕　Base d'objets</button><button data-open="devicesModal">▣　Appareils connus</button><button id="retryMediaPipeBtn">↻　Réessayer MediaPipe</button><button id="useFastModelBtn">⚡　Utiliser COCO-SSD rapide</button><button id="openDiagnosticsBtn">⌁　Journal diagnostic</button>
     </div>
     <p class="modal-note">Aucune image n'est enregistrée automatiquement. L'historique conserve uniquement des libellés, heures et scores de confiance sur cet appareil.</p>
   </section>

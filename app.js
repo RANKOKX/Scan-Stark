@@ -12,7 +12,7 @@ const E={
  tracked:$("trackedList"),trackCount:$("trackCount"),focusName:$("focusName"),focusDesc:$("focusDescription"),
  focusCategory:$("focusCategory"),focusConfidence:$("focusConfidence"),deviceMini:$("deviceMini"),
  pause:$("pauseBtn"),flip:$("flipBtn"),labels:$("labelsBtn"),capture:$("captureBtn"),
- fullscreen:$("fullscreenBtn"),importBtn:$("importBtn"),homeBtn:$("homeBtn"),
+ fullscreen:$("fullscreenBtn"),importBtn:$("importBtn"),homeBtn:$("homeBtn"),deepBtn:$("deepBtn"),openDeepBtn:$("openDeepBtn"),deepLaunch:$("deepLaunch"),deepCancel:$("deepCancel"),deepQuery:$("deepQuery"),deepProgressWrap:$("deepProgressWrap"),deepBar:$("deepBar"),deepStatus:$("deepStatus"),deepCount:$("deepCount"),
  threshold:$("threshold"),thresholdText:$("thresholdText"),thresholdMini:$("thresholdMini"),
  quality:$("quality"),qualityNote:$("qualityNote"),toast:$("toast"),
  layer:$("modalLayer"),objectSearch:$("objectSearch"),objectResults:$("objectResults"),
@@ -37,7 +37,7 @@ const S={
  tracks:[],nextId:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
  toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
  history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
- cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0
+ cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0
 };
 const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
 try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
@@ -266,7 +266,7 @@ function startLoop(){stopLoop();S.running=true;const frame=now=>{
  if(!S.running)return;S.raf=requestAnimationFrame(frame);S.displayFrames++;
  if(S.lastDisplay&&now-S.lastDisplay>0){const fps=1000/(now-S.lastDisplay);E.displayFps.textContent=fps.toFixed(0)}S.lastDisplay=now;
  draw(now);
- if(S.paused||S.busy||!S.model||(!S.imageMode&&E.video.readyState<2))return;
+ if(S.paused||S.deepFrozen||S.busy||!S.model||(!S.imageMode&&E.video.readyState<2))return;
  const q=cfg[S.quality];if(now-S.lastInfer<q.interval)return;
  S.busy=true;S.lastInfer=now;const t0=performance.now();
  (async()=>{try{
@@ -332,7 +332,7 @@ function draw(now){
  drawOffscreen(ctx,r);
 }
 function drawLabel(ctx,t,p){
- const obj=byClass[t.cls],name=trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.id}`,category=(obj?.category||"objet").toUpperCase(),conf=t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}% · PROF. ESTIMÉE`;
+ const obj=byClass[t.cls],name=trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.id}`,category=(t.deepCategory||obj?.category||"objet").toUpperCase(),conf=t.deepName?`${category} · SCAN PROFOND ${Math.round(t.score*100)}%`:t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}% · PROF. ESTIMÉE`;
  ctx.font="600 11px Manrope";const w=Math.max(ctx.measureText(label).width,ctx.measureText(conf).width)+16,h=34;
  const x=Math.max(3,Math.min(p.x,rwidth()-w-3)),y=p.y-h-6>=4?p.y-h-6:Math.min(innerHeight-h-4,p.y+p.h+6);
  ctx.fillStyle="rgba(3,18,32,.91)";ctx.strokeStyle="#62eaffaa";ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(x,y,w,h,3);ctx.fill();ctx.stroke();
@@ -346,10 +346,10 @@ function drawOffscreen(ctx,r){
   ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);ctx.fillStyle="#62eaff";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.restore();
  }
 }
-function trackName(t){return t.learnedName || byClass[t.cls]?.name || t.cls}
+function trackName(t){return t.deepName || t.learnedName || byClass[t.cls]?.name || t.cls}
 function renderTrackList(){
  const active=S.tracks.filter(t=>t.alpha>.15).sort((a,b)=>b.score-a.score).slice(0,12);
- E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.id}</b><small>${esc(o?.category||"Objet")} · confiance ${Math.round(t.score*100)} %</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
+ E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.id}</b><small>${esc(t.deepCategory||o?.category||"Objet")} · ${t.deepName?"scan profond":"confiance"} ${Math.round(t.score*100)} %</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
 }
 E.tracked.addEventListener("click",e=>{const b=e.target.closest("[data-track]");if(!b)return;S.locked=Number(b.dataset.track);renderTrackList();updateFocus()});
 E.canvas.addEventListener("click",e=>{const r=E.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let nearest=null,dist=Infinity;for(const t of S.tracks){const p=getRect(t.box),cx=p.x+p.w/2,cy=p.y+p.h/2,d=Math.hypot(x-cx,y-cy);if(x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h&&d<dist){nearest=t;dist=d}}if(nearest){S.locked=nearest.id;renderTrackList();updateFocus()}});
@@ -357,9 +357,9 @@ function updateFocus(){
  let t=S.tracks.find(x=>x.id===S.locked);
  if(!t){let best=Infinity;for(const x of S.tracks){const p=getRect(x.box),d=Math.hypot(p.x+p.w/2-innerWidth/2,p.y+p.h/2-innerHeight/2);if(d<best){best=d;t=x}}}
  if(!t){E.focusName.textContent="Aucun objet ciblé";E.focusDesc.textContent="Placez un objet dans le viseur central pour afficher sa fiche descriptive.";E.focusCategory.textContent="CATÉGORIE —";E.focusConfidence.textContent="CONFIANCE —";return}
- const o=byClass[t.cls];E.focusName.textContent=(o?.name||t.cls)+` #${t.id}`;
- E.focusDesc.textContent=o?.description||"Objet détecté par le modèle généraliste.";
- E.focusCategory.textContent=(o?.category||"OBJET").toUpperCase();
+ const o=byClass[t.cls];E.focusName.textContent=trackName(t)+` #${t.id}`;
+ E.focusDesc.textContent=t.deepName?"Objet trouvé par le scan approfondi (vocabulaire ouvert). Score naturellement plus bas qu'en mode direct : vérifiez le cadre visuellement.":(o?.description||"Objet détecté par le modèle généraliste.");
+ E.focusCategory.textContent=(t.deepCategory||o?.category||"OBJET").toUpperCase();
  E.focusConfidence.textContent=`${Math.round(t.score*100)} %`;
 }
 function resizeCanvas(){const r=E.canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.4);E.canvas.width=Math.max(1,Math.round(r.width*dpr));E.canvas.height=Math.max(1,Math.round(r.height*dpr));E.canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);draw(performance.now())}
@@ -384,7 +384,7 @@ async function loadImage(file){if(!file||!file.type.startsWith("image/"))return;
 function captureAnnotated(){
  const src=sourceElement(),w=S.sourceW,h=S.sourceH;if(!w||!h)return toast("Aucune image à capturer.",true);
  const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");ctx.drawImage(src,0,0,w,h);
- for(const t of S.tracks){if(t.alpha<.2)continue;const [x,y,bw,bh]=t.box,k=Math.min(30,Math.max(10,Math.min(bw,bh)*.18));ctx.strokeStyle="#62eaff";ctx.lineWidth=Math.max(2,w/700);ctx.shadowColor="#62eaff";ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(x,y+k);ctx.lineTo(x,y);ctx.lineTo(x+k,y);ctx.moveTo(x+bw-k,y);ctx.lineTo(x+bw,y);ctx.lineTo(x+bw,y+k);ctx.moveTo(x+bw,y+bh-k);ctx.lineTo(x+bw,y+bh);ctx.lineTo(x+bw-k,y+bh);ctx.moveTo(x+k,y+bh);ctx.lineTo(x,y+bh);ctx.lineTo(x,y+bh-k);ctx.stroke();if(S.labels){const label=`${byClass[t.cls]?.name||t.cls} #${t.id} · ${Math.round(t.score*100)}%`;ctx.font=`bold ${Math.max(15,w/75)}px sans-serif`;const fs=Math.max(15,w/75);ctx.fillStyle="#031827dd";ctx.fillRect(x,Math.max(fs+8,y-10)-fs-6,ctx.measureText(label).width+16,fs+10);ctx.fillStyle="#fff";ctx.fillText(label,x+8,Math.max(fs+8,y-10)-2)}}
+ for(const t of S.tracks){if(t.alpha<.2)continue;const [x,y,bw,bh]=t.box,k=Math.min(30,Math.max(10,Math.min(bw,bh)*.18));ctx.strokeStyle="#62eaff";ctx.lineWidth=Math.max(2,w/700);ctx.shadowColor="#62eaff";ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(x,y+k);ctx.lineTo(x,y);ctx.lineTo(x+k,y);ctx.moveTo(x+bw-k,y);ctx.lineTo(x+bw,y);ctx.lineTo(x+bw,y+k);ctx.moveTo(x+bw,y+bh-k);ctx.lineTo(x+bw,y+bh);ctx.lineTo(x+bw-k,y+bh);ctx.moveTo(x+k,y+bh);ctx.lineTo(x,y+bh);ctx.lineTo(x,y+bh-k);ctx.stroke();if(S.labels){const label=`${trackName(t)} #${t.id} · ${Math.round(t.score*100)}%`;ctx.font=`bold ${Math.max(15,w/75)}px sans-serif`;const fs=Math.max(15,w/75);ctx.fillStyle="#031827dd";ctx.fillRect(x,Math.max(fs+8,y-10)-fs-6,ctx.measureText(label).width+16,fs+10);ctx.fillStyle="#fff";ctx.fillText(label,x+8,Math.max(fs+8,y-10)-2)}}
  const a=document.createElement("a");a.href=c.toDataURL("image/jpeg",.92);a.download=`scan-stark-${new Date().toISOString().replace(/[:.]/g,"-")}.jpg`;a.click();toast("Capture annotée téléchargée.")}
 E.homeBtn.addEventListener("click",()=>{clearTimeout(S.pauseTimer);stopLoop();stopStream();S.imageMode=false;S.paused=false;S.tracks=[];S.locked=null;E.work.classList.add("hidden");E.home.classList.remove("hidden")});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&S.stream){stopLoop();stopStream();S.streamReleased=true}else if(!document.hidden&&S.streamReleased&&!S.imageMode&&!S.paused){S.streamReleased=false;startCamera()}});
@@ -453,4 +453,102 @@ E.camera.addEventListener("click",startCamera);
 try{const saved=JSON.parse(localStorage.getItem("scan-diagnostics")||"[]");if(Array.isArray(saved))S.diagnostics=saved.slice(-80)}catch(e){}
 renderDevices();setThreshold(E.threshold.value);renderDiagnostics();
 loadModel();
+
+/* ===== Scan approfondi (OWL-ViT, vocabulaire ouvert) ===== */
+const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
+if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
+function deepWorker(){
+ if(S.deepWorker)return S.deepWorker;
+ const w=new Worker("deep-worker.js?v=4.0",{type:"module"});
+ w.onmessage=e=>{
+  const m=e.data;
+  if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
+   E.deepStatus.textContent=`Téléchargement du modèle approfondi : ${m.mb} / ${m.tot} Mo (${m.pct} %). Première fois seulement, gardez le Wi-Fi.`}
+  else if(m.t==="result")deepResult(m);
+  else if(m.t==="err")deepError(m.msg);
+ };
+ w.onerror=e=>deepError(e.message||"Worker du scan approfondi indisponible");
+ S.deepWorker=w;return w;
+}
+function freezeForDeep(){
+ const src=sourceElement(),w=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
+ if(!w||!h)return false;
+ S.deepWasImage=S.imageMode;S.sourceW=w;S.sourceH=h;
+ const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(src,0,0,w,h);
+ S.deepCanvas=c;E.photo.src=c.toDataURL("image/jpeg",.92);
+ E.video.classList.add("hidden");E.photo.classList.remove("hidden");
+ S.imageMode=true;S.deepFrozen=true;S.tracks=[];S.locked=null;
+ E.viewMode.textContent="IMAGE FIGÉE · SCAN APPROFONDI";renderTrackList();updateFocus();draw(performance.now());
+ return true;
+}
+function exitDeep(){
+ S.deepFrozen=false;S.deepBusy=false;closeModal();
+ if(!S.deepWasImage){S.imageMode=false;E.photo.classList.add("hidden");E.video.classList.remove("hidden");
+  E.viewMode.textContent=S.ready?"CAMÉRA ACTIVE":"CAMÉRA PRÊTE · IA EN CHARGEMENT";
+  if(!S.stream&&!S.paused)startCamera();else if(S.ready&&!S.running)startLoop();}
+ else{E.viewMode.textContent="MODE IMAGE · ANALYSE LOCALE";if(S.ready&&!S.running)startLoop()}
+ S.tracks=[];S.locked=null;renderTrackList();updateFocus();
+}
+function openDeep(){
+ if(S.deepBusy)return;
+ if(!freezeForDeep())return toast("Activez d'abord la caméra ou importez une image.",true);
+ E.deepProgressWrap.classList.add("hidden");E.deepBar.style.width="0";
+ E.deepLaunch.disabled=false;E.deepLaunch.textContent="◉ LANCER L'ANALYSE";
+ openModal("deepModal");
+}
+function launchDeep(){
+ if(S.deepBusy||!S.deepCanvas)return;
+ S.deepBusy=true;E.deepLaunch.disabled=true;E.deepLaunch.textContent="ANALYSE EN COURS…";
+ E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width="0";
+ const started=Date.now();
+ E.deepStatus.textContent="Préparation du modèle approfondi… (premier lancement : ~155 Mo à télécharger)";
+ clearInterval(S.deepTimer);
+ S.deepTimer=setInterval(()=>{if(S.deepBusy&&!E.deepStatus.textContent.startsWith("Téléchargement"))
+  E.deepStatus.textContent=`Analyse approfondie en cours… ${Math.round((Date.now()-started)/1000)} s écoulées. Ne fermez pas la page.`},1000);
+ const maxW=768,scale=Math.min(1,maxW/S.deepCanvas.width);
+ const w=Math.max(1,Math.round(S.deepCanvas.width*scale)),h=Math.max(1,Math.round(S.deepCanvas.height*scale));
+ const c=document.createElement("canvas");c.width=w;c.height=h;
+ const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(S.deepCanvas,0,0,w,h);
+ const data=ctx.getImageData(0,0,w,h);
+ const labels=DEEP_LABELS.map(d=>d.q);
+ const extra=E.deepQuery.value.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8);
+ extra.forEach(q=>{if(!labels.includes(q))labels.push(q)});
+ diag("Scan approfondi lancé ("+labels.length+" requêtes, image "+w+"×"+h+")");
+ deepWorker().postMessage({t:"infer",id:++S.deepSeq,buf:data.data.buffer,w,h,labels},[data.data.buffer]);
+}
+function deepResult(m){
+ clearInterval(S.deepTimer);S.deepBusy=false;closeModal();
+ const scale=S.sourceW/ (Math.min(1,768/S.deepCanvas.width)*S.deepCanvas.width);
+ const byQ=Object.fromEntries(DEEP_LABELS.map(d=>[d.q,d]));
+ let items=(m.items||[]).filter(o=>o.score>=.08&&o.box)
+  .map(o=>{const b=o.box;return{label:o.label,score:o.score,
+   box:[Math.max(0,b.xmin*scale),Math.max(0,b.ymin*scale),
+        Math.min(S.sourceW,b.xmax*scale)-Math.max(0,b.xmin*scale),
+        Math.min(S.sourceH,b.ymax*scale)-Math.max(0,b.ymin*scale)]}})
+  .filter(o=>o.box[2]>10&&o.box[3]>10&&o.box[2]*o.box[3]<.97*S.sourceW*S.sourceH)
+  .sort((x,y)=>y.score-x.score);
+ const kept=[];
+ for(const o of items){if(kept.some(k=>iou(k.box,o.box)>.55))continue;kept.push(o);if(kept.length>=24)break}
+ S.tracks=kept.map(o=>({id:S.nextId++,cls:"deep:"+o.label,box:o.box,velocity:[0,0,0,0],
+  score:o.score,seen:performance.now(),missed:0,alpha:1,matched:true,
+  deepName:byQ[o.label]?.fr||o.label,deepCategory:byQ[o.label]?.cat||"Recherche libre"}));
+ S.locked=S.tracks[0]?.id||null;
+ S.tracks.forEach(t=>logDetection(t));
+ renderTrackList();updateFocus();
+ E.trackCount.textContent=String(S.tracks.length).padStart(2,"0");
+ diag("Scan approfondi terminé : "+S.tracks.length+" objet(s) en "+(m.ms/1000).toFixed(1)+" s");
+ toast(S.tracks.length?`Scan approfondi : ${S.tracks.length} objet(s) trouvé(s). Touchez PROFOND pour relancer, ou retour au direct via le bouton.`:"Scan approfondi terminé : aucun objet au-dessus du seuil. Essayez un autre cadrage.",!S.tracks.length);
+ draw(performance.now());
+}
+function deepError(msg){
+ clearInterval(S.deepTimer);S.deepBusy=false;
+ E.deepLaunch.disabled=false;E.deepLaunch.textContent="↻ RÉESSAYER L'ANALYSE";
+ E.deepStatus.textContent="Échec du scan approfondi : "+msg+". Vérifiez le Wi-Fi puis réessayez ; le mode direct continue de fonctionner.";
+ diag("Scan approfondi en échec : "+msg,"error");
+ toast("Scan approfondi indisponible : "+msg,true);
+}
+E.deepBtn.addEventListener("click",()=>{if(S.deepFrozen&&!S.deepBusy){openModal("deepModal")}else openDeep()});
+E.openDeepBtn.addEventListener("click",()=>{closeModal();openDeep()});
+E.deepLaunch.addEventListener("click",launchDeep);
+E.deepCancel.addEventListener("click",exitDeep);
 })();

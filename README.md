@@ -1,4 +1,4 @@
-# Scan Stark — V3
+# Scan Stark — V4
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -103,3 +103,13 @@ Aucun npm, bundler ou build n'est nécessaire.
 - `devices-db.js` — base des appareils.
 - `learning.js` — apprentissage local facultatif.
 - `README.md` — documentation V3.
+
+## V4 — scan approfondi
+
+Bouton **PROFOND** dans le dock : l'image est figée puis analysée par OWL-ViT
+(`Xenova/owlvit-base-patch32`, q8, ~155 Mo téléchargés une fois puis mis en cache),
+un modèle à vocabulaire ouvert lancé dans un worker via Transformers.js.
+Bibliothèque étendue de 165 objets (`deep-labels.js`, requêtes anglaises,
+noms français) plus une recherche libre optionnelle. Analyse locale,
+quelques secondes, scores naturellement plus bas qu'en mode direct.
+Le mode direct COCO-SSD (80 objets, temps réel) reste inchangé.

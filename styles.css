@@ -45,3 +45,9 @@
 @media(max-width:520px){.upgrade-banner{align-items:flex-start;flex-direction:column;gap:7px}.upgrade-banner button{width:100%}}
 
 #retryWorkspaceBtn{flex:none;border:1px solid rgba(255,154,108,.5);border-radius:6px;padding:8px 10px;background:rgba(150,70,42,.22);color:#ffd4c0;font:9px "DM Mono",monospace}
+
+/* Scan approfondi V4 */
+.deep-progress{margin:10px 0}.deep-bar{height:8px;background:#0a2438;border:1px solid #51dfff55;overflow:hidden}
+.deep-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1fb6d8,#62eaff);transition:width .3s}
+.deep-progress small{display:block;margin-top:5px;color:#9fdcf5;font-size:11px}
+@media (max-width:560px){.dock-btn{width:42px}.dock-btn small{font-size:7px}}
