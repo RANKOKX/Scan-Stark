@@ -121,7 +121,7 @@ async function loadFastModel(){
  boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont hébergés directement sur ce site (plus de CDN bloqué), avec repli CDN si besoin.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 32 S MAX");
  diag("Démarrage du modèle rapide");
  try{
-  await withTimeout(Promise.all([loadAny(CDN.tf,"tf",15000),loadAny(CDN.coco,"cocoSsd",15000)]),32000,"Les bibliothèques n'ont pas répondu après deux CDN (budget 32 s).");
+  await withTimeout((async()=>{await loadAny(CDN.tf,"tf",15000);await loadAny(CDN.coco,"cocoSsd",15000)})(),32000,"Les bibliothèques n'ont pas répondu (budget 32 s).");
   bootStep("libs","done");bootStep("backend","active");
   const backend=await chooseFastBackend();bootStep("backend","done");bootStep("model","active");
   boot("Téléchargement COCO-SSD Lite","Le modèle pèse environ 18,6 Mo : sur mobile, le premier téléchargement peut prendre une minute. Laisse cet onglet ouvert, en Wi-Fi si possible ; ensuite le navigateur le garde en cache. La caméra reste utilisable pendant ce temps.","Téléchargement des poids COCO-SSD (18,6 Mo)…","PREMIER TÉLÉCHARGEMENT : JUSQU'À ~2 MIN");
@@ -561,7 +561,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=11.1",{type:"module"});
+ const w=new Worker("deep-worker.js?v=11.2",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
