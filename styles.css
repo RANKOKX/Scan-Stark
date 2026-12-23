@@ -151,3 +151,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .menu-more{margin-top:14px;border-top:1px solid rgba(125,243,255,.25);padding-top:10px}
 .menu-more summary{cursor:pointer;color:#aef3ff;font-size:15px;padding:8px 2px;list-style:none}
 .menu-more summary::-webkit-details-marker{display:none}
+
+/* V17 scan complet */
+.shelf-report{white-space:pre-wrap;word-break:break-word;background:rgba(3,24,39,.75);border:1px solid rgba(125,243,255,.35);border-radius:14px;padding:14px;font-size:15px;line-height:1.55;color:#eaf9ff;max-height:46vh;overflow:auto}

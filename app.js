@@ -562,12 +562,12 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=15.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=17.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
    E.deepStatus.textContent=`Téléchargement du modèle approfondi : ${m.mb} / ${m.tot} Mo (${m.pct} %). Première fois seulement, gardez le Wi-Fi.`}
-  else if(m.t==="result"){if(S.mode==="approfondi"&&!S.deepFrozen)deepLiveResult(m);else deepResult(m)}
+  else if(m.t==="result"){if(window.__shelfPending)__shelfDeep(m);else if(S.mode==="approfondi"&&!S.deepFrozen)deepLiveResult(m);else deepResult(m)}
   else if(m.t==="err"){if(S.mode==="approfondi"&&!S.deepFrozen){S.deepLiveBusy=false;diag("Passe approfondie en échec : "+m.msg,"warning");toast("Approfondi indisponible : "+m.msg+" Le direct continue.",true);scheduleDeepLive(8000)}else deepError(m.msg)}
  };
  w.onerror=e=>deepError(e.message||"Worker du scan approfondi indisponible");
@@ -1284,4 +1284,119 @@ function flowTrack(now){
   }
  }
 }
+
+/* ===== V17 : tout compter (bibliothèque) + titres OCR + prix ===== */
+(function(){
+ let reportText="";
+ const status=t=>{$("shelfStatus").textContent=t};
+ function capture(){
+  const src=sourceElement(),w=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
+  if(!w||!h)return null;
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  c.getContext("2d").drawImage(src,0,0,w,h);return c;
+ }
+ function rotated(c,deg){
+  const o=document.createElement("canvas");
+  if(deg===90||deg===-90){o.width=c.height;o.height=c.width}else{o.width=c.width;o.height=c.height}
+  const x=o.getContext("2d");x.translate(o.width/2,o.height/2);x.rotate(deg*Math.PI/180);
+  x.drawImage(c,-c.width/2,-c.height/2);return o;
+ }
+ async function loadTesseract(){
+  if(window.Tesseract)return;
+  await new Promise((res,rej)=>{
+   const s=document.createElement("script");
+   s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+   s.onload=res;s.onerror=()=>rej(new Error("OCR indisponible (réseau ?)"));
+   document.head.appendChild(s);
+  });
+ }
+ function cleanTitles(texts){
+  const seen=new Set(),out=[];
+  for(const tx of texts)for(let line of String(tx||"").split("\n")){
+   line=line.replace(/[|_~^<>{}[\]\\]/g," ").replace(/\s+/g," ").trim();
+   if(line.length<3||line.length>70)continue;
+   if(!/[A-Za-zÀ-ÿ]{3}/.test(line))continue;
+   const letters=(line.match(/[A-Za-zÀ-ÿ]/g)||[]).length;
+   if(letters/line.length<.55)continue;
+   const k=line.toLowerCase();
+   if(seen.has(k))continue;seen.add(k);out.push(line);
+  }
+  return out.slice(0,120);
+ }
+ window.__shelfDeep=m=>{
+  window.__shelfPending=false;
+  const items=(m.items||[]).filter(o=>o.score>=.07&&o.box);
+  const byQ=Object.fromEntries(DEEP_LABELS.map(d=>[d.q,d]));
+  const kept=[];
+  for(const o of items.sort((x,y)=>y.score-x.score)){
+   const b=[o.box.xmin,o.box.ymin,o.box.xmax-o.box.xmin,o.box.ymax-o.box.ymin];
+   if(kept.some(k=>k.label===o.label&&iou(k.b,b)>.45))continue;
+   kept.push({label:o.label,score:o.score,b});
+  }
+  const counts={};
+  kept.forEach(o=>{const n=byQ[o.label]?.fr||o.label;counts[n]=(counts[n]||0)+1});
+  window.__shelfCounts=counts;window.__shelfDone&&__shelfDone();
+ };
+ function deepCount(canvas){
+  return new Promise(res=>{
+   window.__shelfDone=res;window.__shelfPending=true;
+   const maxW=900,scale=Math.min(1,maxW/canvas.width);
+   const w=Math.round(canvas.width*scale),h=Math.round(canvas.height*scale);
+   const c=document.createElement("canvas");c.width=w;c.height=h;
+   const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);
+   const data=ctx.getImageData(0,0,w,h);
+   const labels=["book","notebook","magazine","board game","toy","plant","clock","vase","box","cardboard box","bottle","cup","teddy bear","photo frame","candle","lamp","speaker","game console","video game case"];
+   deepWorker().postMessage({t:"infer",id:++S.deepSeq,buf:data.data.buffer,w,h,labels},[data.data.buffer]);
+   setTimeout(()=>{if(window.__shelfPending){window.__shelfPending=false;window.__shelfCounts=window.__shelfCounts||{};res()}},180000);
+  });
+ }
+ $("shelfStart").addEventListener("click",async()=>{
+  const canvas=capture();
+  if(!canvas){toast("Active d'abord la caméra ou importe une image.",true);return}
+  $("shelfStart").disabled=true;$("shelfResults").innerHTML="";
+  try{
+   status("📚 Comptage des objets (vision)…");
+   window.__shelfCounts=null;
+   await deepCount(canvas);
+   const counts=window.__shelfCounts||{};
+   status("🔤 Lecture des titres (OCR français + anglais, tranches tournées incluses)…");
+   await loadTesseract();
+   const worker=await Tesseract.createWorker(["fra","eng"]);
+   const texts=[];
+   for(const deg of[0,90,-90]){
+    status("🔤 Lecture des titres… orientation "+(deg===0?"normale":deg+"°"));
+    const{data}=await worker.recognize(rotated(canvas,deg));
+    texts.push(data.text);
+   }
+   await worker.terminate();
+   const titles=cleanTitles(texts);
+   const booksVision=counts["livre"]||0;
+   const bookPrice=(window.SCAN_PRICES||{})["book"]||[5,60];
+   const nBooks=Math.max(booksVision,titles.length);
+   let totalMin=0,totalMax=0;const lines=[];
+   lines.push("📚 Livres : "+nBooks+" (vision "+booksVision+" · titres lus "+titles.length+") — prix estimé par livre ≈ "+bookPrice[0]+"–"+bookPrice[1]+" €");
+   totalMin+=nBooks*bookPrice[0];totalMax+=nBooks*bookPrice[1];
+   for(const[name,n]of Object.entries(counts)){
+    if(name==="livre")continue;
+    const q=(DEEP_LABELS.find(d=>d.fr===name)||{}).q;
+    const p=(window.SCAN_PRICES||{})[q];
+    lines.push("• "+name+" × "+n+(p?" — ≈ "+p[0]+"–"+p[1]+" € pièce":" — prix non estimé"));
+    if(p){totalMin+=n*p[0];totalMax+=n*p[1]}
+   }
+   if(titles.length){lines.push("","🔤 Titres lus ("+titles.length+") :");titles.forEach((t,i)=>lines.push((i+1)+". "+t+" — ≈ "+bookPrice[0]+"–"+bookPrice[1]+" €"))}
+   else lines.push("","🔤 Aucun titre lisible : rapproche-toi, lumière franche, tranches bien nettes.");
+   lines.push("","💶 Valeur totale estimée : ≈ "+totalMin+" – "+totalMax+" € (estimation, état/édition inconnus)");
+   reportText=lines.join("\n");
+   $("shelfResults").innerHTML="<pre class=\"shelf-report\">"+esc(reportText)+"</pre>";
+   status("✅ Scan complet terminé : "+nBooks+" livre(s), "+titles.length+" titre(s) lu(s).");
+   if(window.__speak)speak("Scan terminé. "+nBooks+" livres, "+titles.length+" titres lus. Valeur estimée entre "+totalMin+" et "+totalMax+" euros.");
+  }catch(e){
+   status("⚠ "+(e.message||e)+" — réessaie en Wi-Fi, bien face à l'étagère.");
+  }finally{$("shelfStart").disabled=false}
+ });
+ $("shelfCopy").addEventListener("click",async()=>{
+  if(!reportText){toast("Lance d'abord un scan complet.",true);return}
+  try{await navigator.clipboard.writeText(reportText);toast("Rapport copié ✓")}catch(e){toast("Copie impossible ici.",true)}
+ });
+})();
 })();

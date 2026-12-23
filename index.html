@@ -5,27 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V16</title>
+<title>Scan Stark — V17</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=16.0">
-<script defer src="objects-db.js?v=16.0"></script>
-<script defer src="devices-db.js?v=16.0"></script>
-<script defer src="learning.js?v=16.0"></script>
-<script defer src="deep-labels.js?v=16.0"></script>
-<script defer src="price-db.js?v=16.0"></script>
+<link rel="stylesheet" href="styles.css?v=17.0">
+<script defer src="objects-db.js?v=17.0"></script>
+<script defer src="devices-db.js?v=17.0"></script>
+<script defer src="learning.js?v=17.0"></script>
+<script defer src="deep-labels.js?v=17.0"></script>
+<script defer src="price-db.js?v=17.0"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script defer src="firebase-config.js?v=16.0"></script>
-<script defer src="app.js?v=16.0"></script>
-<script defer src="sync.js?v=16.0"></script>
+<script defer src="firebase-config.js?v=17.0"></script>
+<script defer src="app.js?v=17.0"></script>
+<script defer src="sync.js?v=17.0"></script>
 </head>
 <body>
 <main id="app">
 <div id="netBar" class="net-bar hidden" role="status">Hors ligne — la détection locale continue si le modèle est chargé ; téléchargements et synchro en pause.</div>
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V16</span></h1></div><span class="version">V16</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V17</span></h1></div><span class="version">V17</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -65,7 +65,7 @@
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V16</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V17</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -120,6 +120,7 @@
     <div class="modal-head"><div><small>SCAN STARK</small><h2>Menu</h2></div><button class="close-modal">×</button></div>
     <div class="settings-grid menu-main">
       <button id="menuDeepBtn">◉　Analyse : rapide / normal / approfondi</button>
+      <button data-open="shelfModal">📚　Tout compter (bibliothèque, étagère…)</button>
       <button data-open="counterModal">🔢　Compteur d'objets qui passent</button>
       <button data-open="reportModal">▤　Rapport des objets</button>
       <button data-open="learnModal">✳　Apprendre mes appareils</button>
@@ -247,6 +248,16 @@
     <div class="learn-actions"><button id="captureSample" class="primary">＋ CAPTURER CET OBJET</button><button id="createLearnObject" class="outline">＋ CRÉER UNE FICHE</button><button id="exportLearn" class="outline">EXPORTER JSON</button><button id="importLearn" class="outline">IMPORTER JSON</button><input id="learnFile" type="file" accept="application/json" hidden></div>
     <div id="learnedList" class="learned-list"></div>
     <p class="modal-note">La reconnaissance personnalisée reste expérimentale et s'active seulement après chargement du module d'empreintes MobileNet.</p>
+  </section>
+  <section id="shelfModal" class="modal hidden">
+    <div class="modal-head"><div><small>SCAN COMPLET / TOUT COMPTER</small><h2>Bibliothèque &amp; étagère</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">Place-toi face à la bibliothèque, bien droit, puis lance : je compte les livres et objets, je lis les titres visibles (OCR, aussi sur les tranches tournées) et j'estime le prix de chaque objet. Titres illisibles ou cachés = non inventés.</p>
+    <div class="learn-actions">
+      <button id="shelfStart">📚 LANCER LE SCAN COMPLET</button>
+      <button id="shelfCopy" class="outline">⧉ COPIER LE RAPPORT</button>
+    </div>
+    <p class="modal-note" id="shelfStatus">Prêt. Premier lancement : modèles à télécharger (Wi-Fi conseillé).</p>
+    <div id="shelfResults"></div>
   </section>
   <section id="counterModal" class="modal hidden">
     <div class="modal-head"><div><small>COMPTEUR / OBJETS QUI PASSENT</small><h2>Compteur d'objets</h2></div><button class="close-modal">×</button></div>
