@@ -5,27 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V14</title>
+<title>Scan Stark — V15</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=14.0">
-<script defer src="objects-db.js?v=14.0"></script>
-<script defer src="devices-db.js?v=14.0"></script>
-<script defer src="learning.js?v=14.0"></script>
-<script defer src="deep-labels.js?v=14.0"></script>
-<script defer src="price-db.js?v=14.0"></script>
+<link rel="stylesheet" href="styles.css?v=15.0">
+<script defer src="objects-db.js?v=15.0"></script>
+<script defer src="devices-db.js?v=15.0"></script>
+<script defer src="learning.js?v=15.0"></script>
+<script defer src="deep-labels.js?v=15.0"></script>
+<script defer src="price-db.js?v=15.0"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script defer src="firebase-config.js?v=14.0"></script>
-<script defer src="app.js?v=14.0"></script>
-<script defer src="sync.js?v=14.0"></script>
+<script defer src="firebase-config.js?v=15.0"></script>
+<script defer src="app.js?v=15.0"></script>
+<script defer src="sync.js?v=15.0"></script>
 </head>
 <body>
 <main id="app">
 <div id="netBar" class="net-bar hidden" role="status">Hors ligne — la détection locale continue si le modèle est chargé ; téléchargements et synchro en pause.</div>
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V14</span></h1></div><span class="version">V14</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V15</span></h1></div><span class="version">V15</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -65,7 +65,7 @@
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V14</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V15</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -196,7 +196,7 @@
     <ul class="help-list">
       <li><b>Lumière :</b> une pièce bien éclairée change tout. Le soir, active le mode nuit.</li>
       <li><b>Distance :</b> vise l'objet entier, à 0,5–3 m, et bouge lentement : le suivi se stabilise.</li>
-      <li><b>Mode direct (80 objets)</b> = temps réel. <b>Scan approfondi (165 objets)</b> = image figée, plus lent, premier téléchargement ≈ 155 Mo (Wi-Fi conseillé).</li>
+      <li><b>Mode direct (80 objets)</b> = temps réel. <b>Scan approfondi (280 objets)</b> = image figée, plus lent, premier téléchargement ≈ 155 Mo (Wi-Fi conseillé).</li>
       <li><b>Numéros :</b> chaque objet garde son numéro (#) sans être recompté s'il repasse.</li>
       <li><b>Prix et distance</b> sont des estimations indicatives, pas des mesures.</li>
     </ul>
@@ -273,7 +273,7 @@
     <div class="analyse-modes">
       <button data-mode="rapide"><b>⚡ RAPIDE</b><small>80 objets · très fluide · seuil élevé, moins de faux positifs</small></button>
       <button data-mode="normal"><b>◉ NORMAL</b><small>80 objets · équilibré · le mode de tous les jours</small></button>
-      <button data-mode="approfondi"><b>⬢ APPROFONDI</b><small>165+ objets en direct · plus lent (quelques secondes par passe) · manette, casque VR, tour PC… 1er lancement ~155 Mo en Wi-Fi</small></button>
+      <button data-mode="approfondi"><b>⬢ APPROFONDI</b><small>280+ objets en direct · plus lent (quelques secondes par passe) · manette, casque VR, tour PC… 1er lancement ~155 Mo en Wi-Fi</small></button>
     </div>
     <p class="modal-note" id="analyseStatus">Mode actuel : normal.</p>
   </section>

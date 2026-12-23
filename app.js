@@ -25,9 +25,9 @@ const E={
  upgradeBanner:$("upgradeBanner"),upgradeStatus:$("upgradeStatus"),upgradeFastWorkspaceBtn:$("upgradeFastWorkspaceBtn"),retryWorkspaceBtn:$("retryWorkspaceBtn")
 };
 const cfg={
- eco:{width:416,interval:40,max:12,label:"Analyse 416 px · cadence rapide 24+ ips"},
- balanced:{width:512,interval:42,max:20,label:"Analyse 512 px · cadence 24 ips visée"},
- precise:{width:640,interval:60,max:25,label:"Analyse 640 px · cadence précise"}
+ eco:{width:384,interval:33,max:12,label:"Analyse 416 px · cadence rapide 24+ ips"},
+ balanced:{width:448,interval:33,max:20,label:"Analyse 512 px · cadence 24 ips visée"},
+ precise:{width:576,interval:50,max:25,label:"Analyse 640 px · cadence précise"}
 };
 const S={
  model:null,engineType:"coco",modelName:"COCO-SSD Lite MobileNet V2",backend:"—",ready:false,loading:false,upgrading:false,upgradeCancelled:false,upgradeToken:0,forceFast:false,
@@ -247,7 +247,7 @@ async function startCamera(){
  if(!navigator.mediaDevices?.getUserMedia){toast("Caméra indisponible dans ce navigateur. Utilisez HTTPS sur Safari récent ou importez une image.",true);return}
  stopStream();S.tracks=[];S.locked=null;S.imageMode=false;E.photo.classList.add("hidden");E.video.classList.remove("hidden");
  try{
-  const cameraRequest=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:S.facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}});
+  const cameraRequest=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:S.facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60,max:60}}});
   try{S.stream=await withTimeout(cameraRequest,25000,"La demande caméra n'a pas répondu. Vérifiez l'autorisation Safari puis réessayez.")}
   catch(cameraError){cameraRequest.then(stream=>stream.getTracks().forEach(track=>track.stop())).catch(()=>{});throw cameraError}
   E.video.srcObject=S.stream;await E.video.play();S.cameraReady=true;S.cameraPending=!S.ready;bootStep("camera","done");
@@ -270,7 +270,7 @@ function stopLoop(){S.running=false;if(S.raf)cancelAnimationFrame(S.raf);S.raf=0
 function sourceElement(){return S.imageMode?E.photo:E.video}
 function startLoop(){stopLoop();S.running=true;const frame=now=>{
  if(!S.running)return;S.raf=requestAnimationFrame(frame);S.displayFrames++;
- if(S.lastDisplay&&now-S.lastDisplay>0){const fps=1000/(now-S.lastDisplay);E.displayFps.textContent=fps.toFixed(0)}S.lastDisplay=now;
+ if(S.lastDisplay&&now-S.lastDisplay>0){S.fpsEma=S.fpsEma?S.fpsEma*.9+(1000/(now-S.lastDisplay))*.1:1000/(now-S.lastDisplay);if(!S.fpsDomAt||now-S.fpsDomAt>300){S.fpsDomAt=now;E.displayFps.textContent=S.fpsEma.toFixed(0)}}S.lastDisplay=now;
  flowTrack(now);draw(now);
  if(S.paused||S.deepFrozen||S.busy||!S.model||(!S.imageMode&&E.video.readyState<2))return;
  const q=cfg[S.quality];if(now-S.lastInfer<q.interval)return;
@@ -302,7 +302,7 @@ function startLoop(){stopLoop();S.running=true;const frame=now=>{
   }
   updateTracks(clean,t1);S.lastPreds=clean;
   if(window.mobilenet && S.tracks.some(t=>!t.learnCheckAt||Date.now()-t.learnCheckAt>2600))classifyVisibleTracks();
-  renderTrackList();updateFocus();const nTr=S.tracks.filter(t=>t.alpha>.18).length;E.trackCount.textContent=String(nTr).padStart(2,"0");$("objectsChipCount").textContent=nTr;
+  if(!S.listDomAt||performance.now()-S.listDomAt>250){S.listDomAt=performance.now();renderTrackList();updateFocus()}const nTr=S.tracks.filter(t=>t.alpha>.18).length;E.trackCount.textContent=String(nTr).padStart(2,"0");$("objectsChipCount").textContent=nTr;
  }catch(err){console.warn("Détection",err)}finally{S.busy=false}})();
  };S.raf=requestAnimationFrame(frame)}
 function iou(a,b){const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[0]+a[2],b[0]+b[2]),y2=Math.min(a[1]+a[3],b[1]+b[3]);const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1),u=a[2]*a[3]+b[2]*b[3]-inter;return u?inter/u:0}
@@ -418,9 +418,9 @@ function getRect(box){
  return{x:box[0]*scale-cropX,y:box[1]*scale-cropY,w:box[2]*scale,h:box[3]*scale};
 }
 function draw(now){
- const ctx=E.canvas.getContext("2d"),r=E.canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
+ const ctx=E.canvas.getContext("2d");if(!S.canvasRect||S.canvasRectAt&&performance.now()-S.canvasRectAt>500){S.canvasRect=E.canvas.getBoundingClientRect();S.canvasRectAt=performance.now()}const r=S.canvasRect;ctx.clearRect(0,0,r.width,r.height);
  for(const t of S.tracks){if(S.counter&&t.cls!==S.counter.cls)continue;const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
- ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.tracks.length>8?0:(S.locked===t.id?18:9);
+ ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowBlur=0;
  // Cadre principal à coins.
  ctx.beginPath();ctx.moveTo(p.x,p.y+k);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+k,p.y);ctx.moveTo(p.x+p.w-k,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+k);ctx.moveTo(p.x+p.w,p.y+p.h-k);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-k,p.y+p.h);ctx.moveTo(p.x+k,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-k);ctx.stroke();
  // Volume pseudo-3D : décalage graphique indicatif, pas une profondeur mesurée.
@@ -432,9 +432,10 @@ function draw(now){
  }
  drawOffscreen(ctx,r);
 }
+const labelWCache=new Map();
 function drawLabel(ctx,t,p){
  const obj=byClass[t.cls],name=(riskOf(t)?"⚠ ":"")+trackName(t)+(t.cls==="laptop"&&!t.learnedName?" · MacBook possible":"");const label=`${name} #${t.reg||t.id}`,category=(t.deepCategory||obj?.category||"objet").toUpperCase(),distTxt=fmtDist(distOf(t)),distPart=distTxt?` · ≈ ${distTxt}`:"";const conf=(t.deepName?`${category} · SCAN PROFOND ${Math.round(t.score*100)}%`:t.learnedName?`${category} · RESSEMBLANCE ${Math.round((t.learnedSimilarity||0)*100)}%`:`${category} · ${Math.round(t.score*100)}%`)+distPart;
- ctx.font="600 11px Manrope";const w=Math.max(ctx.measureText(label).width,ctx.measureText(conf).width)+16,h=34;
+ ctx.font="600 11px Manrope";const lk=label+"|"+conf;let w=labelWCache.get(lk);if(!w){w=Math.max(ctx.measureText(label).width,ctx.measureText(conf).width)+16;if(labelWCache.size>300)labelWCache.clear();labelWCache.set(lk,w)}const h=34;
  const x=Math.max(3,Math.min(p.x,rwidth()-w-3)),y=p.y-h-6>=4?p.y-h-6:Math.min(innerHeight-h-4,p.y+p.h+6);
  ctx.fillStyle="rgba(3,18,32,.91)";ctx.strokeStyle="#62eaffaa";ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(x,y,w,h,3);ctx.fill();ctx.stroke();
  ctx.fillStyle="#effcff";ctx.fillText(label,x+8,y+13);ctx.font="8px monospace";ctx.fillStyle="#65eaff";ctx.fillText(conf,x+8,y+26);
@@ -561,7 +562,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=14.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=15.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -751,7 +752,7 @@ function handleVoice(raw){
  if(/mes appareils|appareils connus/.test(q)){openModal("devicesModal");say("Voici tes appareils connus. Leur statut reste à connecter.");return}
  if(/mode rapide|analyse rapide/.test(q)){setMode("rapide");say("Mode rapide : très fluide, 80 objets.");return}
  if(/mode normal|analyse normale/.test(q)){setMode("normal");say("Mode normal.");return}
- if(/mode approfondi|analyse approfondie|scan approfondi/.test(q)){setMode("approfondi");say("Mode approfondi en direct : plus lent, mais 165 objets et plus.");return}
+ if(/mode approfondi|analyse approfondie|scan approfondi/.test(q)){setMode("approfondi");say("Mode approfondi en direct : plus lent, mais 280 objets et plus.");return}
  if(/rapport|combien ca vaut|valeur|prix/.test(q)){openModal("reportModal");const r=registryTotals();say("Rapport : "+r.count+" objet"+(r.count>1?"s":"")+" unique"+(r.count>1?"s":"")+" repéré"+(r.count>1?"s":"")+", valeur totale estimée environ "+r.mid.toLocaleString("fr-FR")+" euros. Détail à l'écran.");return}
  if(/plus proche/.test(q)){
    const rows=visibleTracks().map(t=>({t,d:distOf(t)})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d);
@@ -1230,7 +1231,7 @@ setMode(["rapide","normal","approfondi"].includes(S.mode)?S.mode:"normal");
 /* ===== V14 : suivi visuel 24+ ips entre les détections =====
    Template matching léger sur image 160 px : chaque cadre est recollé
    à l'objet ~30 fois/s, la détection IA corrige en arrière-plan. */
-const FLOW_W=160;let flowCanvas=null,flowGray=null,flowPrevAt=0,flowFpsStamps=[];
+const FLOW_W=128;let flowCanvas=null,flowGray=null,flowPrevAt=0,flowFpsStamps=[];
 function flowFrame(){
  const src=sourceElement(),w0=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h0=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
  if(!w0||!h0)return null;
@@ -1255,7 +1256,7 @@ function flowTemplate(t,f){
 }
 function flowTrack(now){
  if(S.paused||S.deepFrozen||!S.tracks.length)return;
- if(now-flowPrevAt<33)return; /* ~30 ips de suivi visuel */
+ if(now-flowPrevAt<25)return; /* ~40 ips de suivi visuel */
  const dt=Math.min(.1,(now-flowPrevAt)/1000||.033);flowPrevAt=now;
  const f=flowFrame();if(!f)return;
  flowFpsStamps.push(now);flowFpsStamps=flowFpsStamps.filter(ts=>now-ts<2000);
@@ -1266,7 +1267,7 @@ function flowTrack(now){
   const cx=(t.box[0]+t.box[2]/2)*f.scale+(t.velocity?.[0]||0)*dt*f.scale;
   const cy=(t.box[1]+t.box[3]/2)*f.scale+(t.velocity?.[1]||0)*dt*f.scale;
   let best=1e9,bx=0,by=0;
-  for(let oy=-12;oy<=12;oy+=2)for(let ox=-12;ox<=12;ox+=2){
+  for(let oy=-10;oy<=10;oy+=2)for(let ox=-10;ox<=10;ox+=2){
    let sad=0;
    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
     const px=Math.round(cx+ox+(x-3.5)*2),py=Math.round(cy+oy+(y-3.5)*2);
