@@ -37,7 +37,7 @@ const S={
  tracks:[],nextId:1,registry:[],nextReg:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
  toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
  history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
- cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,mode:(()=>{try{return localStorage.getItem("scan-mode")||"normal"}catch(e){return "normal"}})(),deepLiveBusy:false,deepLiveTimer:0,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
+ cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,mode:(()=>{try{return localStorage.getItem("scan-mode")||"normal"}catch(e){return "normal"}})(),deepLiveBusy:false,counter:null,deepLiveTimer:0,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
  night:(()=>{try{return localStorage.getItem("scan-night")==="1"}catch(e){return false}})(),
  alerts:(()=>{try{return localStorage.getItem("scan-alerts")!=="0"}catch(e){return true}})(),
  torch:false,riskAlerted:{},seek:null,sessionStarted:Date.now(),latencyEma:0,slowStreak:0,perfCooldownUntil:0,wasOffline:false
@@ -419,7 +419,7 @@ function getRect(box){
 }
 function draw(now){
  const ctx=E.canvas.getContext("2d"),r=E.canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
- for(const t of S.tracks){const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
+ for(const t of S.tracks){if(S.counter&&t.cls!==S.counter.cls)continue;const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
  ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.tracks.length>8?0:(S.locked===t.id?18:9);
  // Cadre principal à coins.
  ctx.beginPath();ctx.moveTo(p.x,p.y+k);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+k,p.y);ctx.moveTo(p.x+p.w-k,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+k);ctx.moveTo(p.x+p.w,p.y+p.h-k);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-k,p.y+p.h);ctx.moveTo(p.x+k,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-k);ctx.stroke();
@@ -449,7 +449,7 @@ function drawOffscreen(ctx,r){
 }
 function trackName(t){return t.deepName || t.learnedName || byClass[t.cls]?.name || t.cls}
 function renderTrackList(){
- const active=S.tracks.filter(t=>t.alpha>.15).sort((a,b)=>b.score-a.score).slice(0,12);
+ const active=S.tracks.filter(t=>t.alpha>.15&&(!S.counter||t.cls===S.counter.cls)).sort((a,b)=>b.score-a.score).slice(0,12);
  E.tracked.innerHTML=active.map((t,i)=>{const o=byClass[t.cls],n=trackName(t);return `<button class="track-row ${S.locked===t.id?"active":""}" data-track="${t.id}"><span class="track-num">${String(i+1).padStart(2,"0")}</span><span class="track-main"><b>${esc(n)} #${t.reg||t.id}</b><small>${esc(t.deepCategory||o?.category||"Objet")} · ${t.deepName?"scan profond":"confiance"} ${Math.round(t.score*100)} %${fmtDist(distOf(t))?" · ≈ "+fmtDist(distOf(t)):""}</small></span><span class="track-score">${Math.round(t.score*100)}%</span></button>`}).join("")||'<div class="empty">⌖<small>Aucun objet au-dessus du seuil</small></div>';
 }
 E.tracked.addEventListener("click",e=>{const b=e.target.closest("[data-track]");if(!b)return;S.locked=Number(b.dataset.track);renderTrackList();updateFocus()});
@@ -561,7 +561,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=12.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=13.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -656,6 +656,7 @@ E.deepCancel.addEventListener("click",exitDeep);
 
 /* ===== Assistant vocal local (Web Speech API, gratuit) ===== */
 const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/['’]/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+window.__speak=t=>speak(t);
 function speak(text){
  const bar=$("voiceBar");bar.classList.remove("hidden");$("voiceAnswer").textContent=text;
  clearTimeout(S.voiceBarTimer);S.voiceBarTimer=setTimeout(()=>bar.classList.add("hidden"),9000);
@@ -878,7 +879,7 @@ function assignRegistry(t,now){
   best.best=Math.max(best.best,t.score);best.seenCount++;best.name=trackName(t);return best}
  const entry={reg:S.nextReg++,key,cls:t.cls,name:trackName(t),category:t.deepCategory||byClass[t.cls]?.category||"Objet",
   first:now,last:now,best:t.score,box:t.box.slice(),area,seenCount:1,price:priceFor(t),dist:t.dist!=null?t.dist:null};
- S.registry.push(entry);t.reg=entry.reg;return entry;
+ S.registry.push(entry);t.reg=entry.reg;if(window.__counterHook)__counterHook(entry);return entry;
 }
 function touchRegistry(t,now){
  const r=S.registry.find(x=>x.reg===t.reg);if(!r)return;
@@ -1181,4 +1182,48 @@ function deepLiveResult(m){
  scheduleDeepLive(700);
 }
 setMode(["rapide","normal","approfondi"].includes(S.mode)?S.mode:"normal");
+
+/* ===== Compteur d'objets qui passent ===== */
+(function(){
+ const sel=$("counterType");
+ OBJECTS.slice().sort((x,y)=>x.name.localeCompare(y.name,"fr")).forEach(o=>sel.add(new Option(o.name,o.id)));
+ sel.value="car";
+ let inf=false;
+ $("counterInf").addEventListener("click",()=>{
+  inf=!inf;$("counterInf").classList.toggle("selected",inf);
+  $("counterTarget").disabled=inf;
+  $("counterStatus").textContent=inf?"Mode infini : compte sans limite.":"Mode nombre : choisis combien en compter.";
+ });
+ function badge(){
+  const b=$("counterBadge");
+  if(!S.counter){b.classList.add("hidden");return}
+  b.classList.remove("hidden");
+  b.innerHTML="🔢 "+esc(S.counter.name)+"<b>"+S.counter.count+(S.counter.target?" / "+S.counter.target:" / ∞")+"</b>";
+ }
+ window.__counterHook=entry=>{
+  if(!S.counter||entry.cls!==S.counter.cls)return;
+  S.counter.count++;badge();
+  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  $("counterStatus").textContent=S.counter.count+" "+S.counter.name+" compté(s)"+(S.counter.target?" sur "+S.counter.target:" (infini)")+".";
+  if(S.counter.target&&S.counter.count>=S.counter.target){
+   toast("🎯 Objectif atteint : "+S.counter.count+" "+S.counter.name+" !");
+   try{navigator.vibrate&&navigator.vibrate([120,60,120,60,250])}catch(e){}
+   if(window.__speak)speak("Objectif atteint : "+S.counter.count+" "+S.counter.name+" comptés.");
+   S.counter.done=true;
+  }
+ };
+ $("counterStart").addEventListener("click",()=>{
+  const cls=sel.value,name=byClass[cls]?.name||cls;
+  const target=inf?0:Math.max(1,Math.min(9999,parseInt($("counterTarget").value)||10));
+  S.counter={cls,name,target,count:0,done:false};
+  badge();closeModal();renderTrackList();updateFocus();
+  toast("Compteur lancé : je ne cherche que « "+name+" »"+(target?", objectif "+target:", en infini")+".");
+  diag("Compteur lancé : "+name+" objectif "+(target||"infini"));
+ });
+ $("counterStop").addEventListener("click",()=>{
+  const c=S.counter;S.counter=null;badge();renderTrackList();updateFocus();
+  $("counterStatus").textContent=c?("Compteur arrêté à "+c.count+" "+c.name+"."):"Compteur arrêté.";
+  toast("Compteur arrêté.");
+ });
+})();
 })();
