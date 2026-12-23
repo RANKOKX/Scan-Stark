@@ -5,26 +5,26 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V9</title>
+<title>Scan Stark — V10</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=9.0">
-<script defer src="objects-db.js?v=9.0"></script>
-<script defer src="devices-db.js?v=9.0"></script>
-<script defer src="learning.js?v=9.0"></script>
-<script defer src="deep-labels.js?v=9.0"></script>
-<script defer src="price-db.js?v=9.0"></script>
+<link rel="stylesheet" href="styles.css?v=10.0">
+<script defer src="objects-db.js?v=10.0"></script>
+<script defer src="devices-db.js?v=10.0"></script>
+<script defer src="learning.js?v=10.0"></script>
+<script defer src="deep-labels.js?v=10.0"></script>
+<script defer src="price-db.js?v=10.0"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script defer src="firebase-config.js?v=9.0"></script>
-<script defer src="app.js?v=9.0"></script>
-<script defer src="sync.js?v=9.0"></script>
+<script defer src="firebase-config.js?v=10.0"></script>
+<script defer src="app.js?v=10.0"></script>
+<script defer src="sync.js?v=10.0"></script>
 </head>
 <body>
 <main id="app">
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V9</span></h1></div><span class="version">V9</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V10</span></h1></div><span class="version">V10</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -63,7 +63,7 @@
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V9</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V10</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -96,6 +96,7 @@
   <div class="control-stack">
     <div class="privacy-chip">◈ ANALYSE 100 % LOCALE</div>
     <div id="voiceBar" class="voice-bar hidden"><span id="voiceHeard"></span><b id="voiceAnswer"></b></div>
+    <div id="seekBar" class="seek-bar hidden"><span id="seekText">⌕ Recherche…</span><button id="seekCancel" aria-label="Arrêter la recherche">✕</button></div>
     <button id="objectsChip" class="objects-chip">Objets détectés · <b id="objectsChipCount">0</b></button>
     <div class="dock">
       <button id="pauseBtn" class="dock-btn"><b>Ⅱ</b><small>PAUSE</small></button>
@@ -124,11 +125,13 @@
       <button data-open="databaseModal">⌕　Base d'objets (80)</button>
       <button data-open="devicesModal">▣　Mes appareils</button>
       <button data-open="reportModal">▤　Rapport des objets</button>
+      <button data-open="inventoryModal">▦　Inventaire de pièce</button>
       <button data-open="historyModal">◷　Historique</button>
     </div>
     <p class="menu-section">ASSISTANT VOCAL</p>
     <div class="voice-text-row"><input id="voiceText" class="search" placeholder="Ou écris ta question : qu'est-ce que tu vois ?"><button id="voiceAskBtn" class="outline">POSER</button></div>
-    <p class="modal-note">Exemples : « qu'est-ce que tu vois », « c'est quoi ça », « où est le clavier », « lance le scan approfondi », « à quelle distance », « le plus proche », « mode nuit », « dangers », « aide ».</p>
+    <div class="voice-text-row"><input id="seekTextInput" class="search" placeholder="Chercher un objet : clavier, manette, casque…"><button id="seekBtn" class="outline">CHERCHER</button></div>
+    <p class="modal-note">Exemples : « qu'est-ce que tu vois », « c'est quoi ça », « où est le clavier », « lance le scan approfondi », « à quelle distance », « le plus proche », « cherche le clavier », « enregistre l'inventaire de la chambre », « compare avec l'inventaire », « statistiques », « partage le rapport », « mode nuit », « dangers », « aide ».</p>
     <p class="menu-section">CAMÉRA</p>
     <div class="settings-grid">
       <button id="flipBtn">⇄　Changer de caméra</button>
@@ -160,7 +163,17 @@
     <p class="modal-intro">Chaque objet repéré reçoit un <b>numéro unique</b> : s'il sort du champ puis repasse, il garde son numéro et n'est <b>pas recompté</b>. Prix = estimation indicative, pas une expertise.</p>
     <div class="report-total"><span id="reportCount">0 objet unique</span><b id="reportValue">Valeur estimée : —</b></div>
     <div id="reportResults" class="database-results"></div>
-    <div class="learn-actions"><button id="reportCopy" class="outline">COPIER LE RAPPORT</button><button id="reportReset" class="outline">NOUVELLE SESSION</button></div>
+    <div class="learn-actions"><button id="reportShare" class="outline">PARTAGER LE RAPPORT</button><button id="reportCopy" class="outline">COPIER LE RAPPORT</button><button id="reportReset" class="outline">NOUVELLE SESSION</button></div>
+  </section>
+  <section id="inventoryModal" class="modal hidden">
+    <div class="modal-head"><div><small>ASSISTANT STARK / INVENTAIRE DE PIÈCE</small><h2>Inventaire de pièce</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">Scanne une pièce, puis enregistre son inventaire. Plus tard, rescanne-la et compare : Scan Stark te dit ce qui est <b>nouveau</b>, ce qui a <b>disparu</b> et ce qui est <b>toujours là</b>. Sauvegardé sur l'appareil, et synchronisé sur ton compte Google si tu es connecté. Aucune image n'est conservée.</p>
+    <div id="sessionStats" class="stats-grid"></div>
+    <label class="field-label">NOM DE LA PIÈCE</label>
+    <div class="voice-text-row"><input id="inventoryName" class="search" placeholder="ex. Chambre, Bureau, Salon…"><button id="inventorySave" class="outline">ENREGISTRER</button></div>
+    <div id="compareResult"></div>
+    <p class="menu-section">INVENTAIRES ENREGISTRÉS</p>
+    <div id="inventoryList" class="database-results"></div>
   </section>
   <section id="historyModal" class="modal hidden">
     <div class="modal-head"><div><small>MÉMOIRE LOCALE</small><h2>Historique & statistiques</h2></div><button class="close-modal">×</button></div>

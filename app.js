@@ -40,7 +40,7 @@ const S={
  cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
  night:(()=>{try{return localStorage.getItem("scan-night")==="1"}catch(e){return false}})(),
  alerts:(()=>{try{return localStorage.getItem("scan-alerts")!=="0"}catch(e){return true}})(),
- torch:false,riskAlerted:{}
+ torch:false,riskAlerted:{},seek:null,sessionStarted:Date.now()
 };
 const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
 try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
@@ -217,7 +217,7 @@ function renderDevices(){
  E.deviceResults.innerHTML=DEVICES.map(d=>`<div class="db-row"><span class="db-icon">${esc(d.icon)}</span><div class="db-copy"><b>${esc(d.name)}</b><small>${esc(d.type)} · Classe attendue : ${esc(d.expectedClass)}</small><p>Mots-clés : ${esc(d.keywords.join(", "))} · Apprentissage : <span data-count="${d.id}">0</span> échantillon</p></div><span class="db-status">À CONNECTER</span></div>`).join("");
  E.learnDevice.innerHTML=DEVICES.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
 }
-function openModal(id){E.layer.classList.remove("hidden");document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"));$(id).classList.remove("hidden");if(id==="historyModal")renderHistory();if(id==="learnModal"||id==="devicesModal")refreshLearned();if(id==="databaseModal")renderObjectDB(E.objectSearch.value);if(id==="reportModal")renderReport()}
+function openModal(id){E.layer.classList.remove("hidden");document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"));$(id).classList.remove("hidden");if(id==="historyModal")renderHistory();if(id==="learnModal"||id==="devicesModal")refreshLearned();if(id==="databaseModal")renderObjectDB(E.objectSearch.value);if(id==="reportModal")renderReport();if(id==="inventoryModal")renderInventories()}
 function closeModal(){E.layer.classList.add("hidden");document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"))}
 document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",closeModal));
 E.layer.addEventListener("click",e=>{if(e.target===E.layer)closeModal()});
@@ -550,7 +550,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=9.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=10.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -710,10 +710,26 @@ function handleVoice(raw){
    say("C'est "+trackName(t)+", "+positionOf(t)+(dtxt?", à environ "+dtxt:"")+", avec "+Math.round(t.score*100)+" pour cent de confiance."+(riskOf(t)?" Attention : "+riskOf(t)+".":"")+(o?.description?" "+o.description:""));
    return;
  }
+ if(/cherche|recherche|trouve moi/.test(q)){startSeek(heard);return}
+ if(/enregistre|sauvegarde/.test(q)&&/inventaire|piece/.test(q)){
+   const m=heard.match(/(?:de la|du|des|de l'|de)\s+([\wàâäéèêëîïôöùûüç' -]{2,30})$/i);
+   const inv=saveInventory(m?m[1].trim():"");
+   say(inv?("Inventaire "+inv.name+" enregistré : "+inv.items.length+" objets uniques. Tu pourras comparer plus tard."):"Je n'ai encore repéré aucun objet : scanne d'abord la pièce, puis demande l'enregistrement.");
+   return;
+ }
+ if(/compare|comparaison|qu est ce qui a change|quoi de neuf/.test(q)){
+   openModal("inventoryModal");
+   say(inventories.length?compareSummary(inventories[0]):"Aucun inventaire enregistré pour le moment. Scanne une pièce et dis : enregistre l'inventaire.");
+   return;
+ }
+ if(/inventaire/.test(q)){openModal("inventoryModal");say(inventories.length?("Tu as "+inventories.length+" inventaire"+(inventories.length>1?"s":"")+" enregistré"+(inventories.length>1?"s":"")+". Dernier : "+inventories[0].name+", "+inventories[0].items.length+" objets."):"Aucun inventaire enregistré. Scanne une pièce, puis enregistre-la ici.");return}
+ if(/partage|envoie le rapport/.test(q)){shareReport();return}
+ if(/statistiques|stats|bilan/.test(q)){openModal("inventoryModal");say(sessionStatsText());return}
+ if(/arrete la recherche|stop recherche|annule la recherche/.test(q)){cancelSeek();say("Recherche arrêtée.");return}
  if(/ou est|ou se trouve|trouve/.test(q)){
    const t=findTrack(heard);
    if(t){S.locked=t.id;renderTrackList();updateFocus();say(trackName(t)+" est "+positionOf(t)+" de l'image. Je l'ai ciblé.")}
-   else say("Je ne le vois pas en mode direct. Essaie le scan approfondi, il connaît beaucoup plus d'objets.");
+   else startSeek(heard);
    return;
  }
  if(/photo|capture/.test(q)){captureAnnotated();say("Photo annotée enregistrée.");return}
@@ -753,7 +769,7 @@ function handleVoice(raw){
  if(/reglages|parametres/.test(q)){openModal("settingsModal");say("Voici les réglages.");return}
  if(/menu/.test(q)){openModal("menuModal");say("Voici le menu.");return}
  if(/bonjour|salut|qui es tu/.test(q)){say("Bonjour Gabriel. Je suis Scan Stark, ton assistant visuel local. Demande-moi ce que je vois, ou lance le scan approfondi.");return}
- if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, à quelle distance, le plus proche, où est le clavier, lance le scan approfondi, mode nuit, dangers, prends une photo, ou apprends cet objet.");return}
+ if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, à quelle distance, le plus proche, où est le clavier, lance le scan approfondi, cherche le clavier, enregistre l'inventaire de la chambre, compare avec l'inventaire, statistiques, partage le rapport, mode nuit, dangers, ou prends une photo.");return}
  const t=findTrack(heard);
  if(t){S.locked=t.id;renderTrackList();updateFocus();say("Oui, je vois "+trackName(t)+", "+positionOf(t)+", à "+Math.round(t.score*100)+" pour cent.");return}
  say("Je n'ai pas compris. Essaie : qu'est-ce que tu vois, c'est quoi ça, ou lance le scan approfondi.");
@@ -805,7 +821,15 @@ window.ScanStarkApp={
   if(s.quality&&cfg[s.quality]){S.quality=s.quality;E.quality.value=s.quality;E.qualityNote.textContent=cfg[s.quality].label}
   if(typeof s.labels==="boolean"){S.labels=s.labels;E.labels.classList.toggle("selected",s.labels)}
  },
- setHistory(h){S.history=h}
+ setHistory(h){S.history=h},
+ getInventories(){return inventories.slice(0,20)},
+ setInventories(list){
+  if(!Array.isArray(list))return;
+  const byId=new Map(inventories.map(i=>[i.id,i]));
+  list.forEach(i=>{if(i&&i.id&&Array.isArray(i.items)&&!byId.has(i.id))byId.set(i.id,i)});
+  inventories=[...byId.values()].sort((a,b)=>b.time-a.time).slice(0,20);
+  try{localStorage.setItem("scan-inventories",JSON.stringify(inventories))}catch(e){}
+ }
 };
 
 /* ===== Registre unique + rapport + prix estimés ===== */
@@ -869,7 +893,189 @@ $("reportCopy").addEventListener("click",async()=>{
  catch(e){toast("Copie indisponible sur ce navigateur.",true)}
 });
 $("reportReset").addEventListener("click",()=>{
- S.registry=[];S.nextReg=1;S.tracks.forEach(t=>delete t.reg);
+ S.registry=[];S.nextReg=1;S.sessionStarted=Date.now();S.tracks.forEach(t=>delete t.reg);
  renderReport();toast("Nouvelle session de scan : registre remis à zéro.");
 });
+
+/* ===== V10 : inventaire de pièce, comparaison, recherche guidée, partage, stats ===== */
+let inventories=(()=>{try{const v=JSON.parse(localStorage.getItem("scan-inventories")||"[]");return Array.isArray(v)?v:[]}catch(e){return[]}})();
+function persistInventories(){
+ try{localStorage.setItem("scan-inventories",JSON.stringify(inventories))}catch(e){}
+ window.ScanStarkSync?.push();
+}
+function snapshotItems(){
+ return S.registry.slice().sort((x,y)=>y.best-x.best).slice(0,80).map(r=>({
+  reg:r.reg,name:r.name,key:r.key,category:r.category,best:Math.round(r.best*100)/100,
+  price:r.price||null,dist:r.dist!=null?Math.round(r.dist*100)/100:null,seenCount:r.seenCount}));
+}
+function itemsTotals(items){
+ let lo=0,hi=0,priced=0;
+ items.forEach(r=>{if(r.price){lo+=r.price[0];hi+=r.price[1];priced++}});
+ return{count:items.length,priced,lo,hi,mid:Math.round((lo+hi)/2)};
+}
+function saveInventory(name){
+ if(!S.registry.length)return null;
+ const clean=String(name||"").trim().replace(/\s+/g," ").slice(0,40);
+ const inv={id:"inv-"+Date.now().toString(36),name:clean||("Pièce du "+new Date().toLocaleDateString("fr-FR")),
+  time:Date.now(),items:snapshotItems()};
+ inventories.unshift(inv);inventories=inventories.slice(0,20);
+ persistInventories();renderInventories();
+ return inv;
+}
+function countByKey(items){
+ const m=new Map();
+ items.forEach(r=>{const k=r.key||norm(r.name);const e=m.get(k)||{name:r.name,n:0};e.n++;m.set(k,e)});
+ return m;
+}
+function compareInventory(inv){
+ const before=countByKey(inv.items),now=countByKey(snapshotItems());
+ const added=[],gone=[];let same=0;
+ now.forEach((e,k)=>{const b=before.get(k)?.n||0;if(e.n>b)added.push({name:e.name,n:e.n-b});same+=Math.min(e.n,b)});
+ before.forEach((e,k)=>{const n=now.get(k)?.n||0;if(e.n>n)gone.push({name:e.name,n:e.n-n})});
+ const bt=itemsTotals(inv.items),nt=itemsTotals(snapshotItems());
+ return{added,gone,same,before:bt,now:nt,delta:nt.mid-bt.mid};
+}
+function fmtList(rows){return rows.map(r=>(r.n>1?r.n+"× ":"")+r.name).join(", ")}
+function compareSummary(inv){
+ const c=compareInventory(inv);
+ if(!S.registry.length)return "Scanne d'abord la pièce en mode direct, puis je comparerai avec l'inventaire "+inv.name+".";
+ let t="Comparaison avec "+inv.name+" : "+c.same+" objet"+(c.same>1?"s":"")+" toujours là";
+ t+=c.added.length?(", nouveau : "+fmtList(c.added)):", rien de nouveau";
+ t+=c.gone.length?(". Disparu : "+fmtList(c.gone)):", rien n'a disparu";
+ t+=". Valeur estimée "+(c.delta>=0?"+":"−")+Math.abs(c.delta).toLocaleString("fr-FR")+" euros.";
+ return t;
+}
+function sessionStats(){
+ const tot=registryTotals();
+ const cats=new Set(S.registry.map(r=>r.category)).size;
+ const best=S.registry.reduce((m,r)=>Math.max(m,r.best),0);
+ const risks=S.registry.filter(r=>RISK[(r.cls||"").startsWith("deep:")?r.cls.slice(5):r.cls]).length;
+ return{dur:fmtTime(Date.now()-S.sessionStarted),count:tot.count,cats,best:Math.round(best*100),risks,tot};
+}
+function sessionStatsText(){
+ const st=sessionStats();
+ return "Session en cours depuis "+st.dur.replace(":", " minutes ")+" secondes : "+st.count+" objets uniques, "+st.cats+" catégories, meilleure probabilité "+st.best+" pour cent, valeur estimée environ "+st.tot.mid.toLocaleString("fr-FR")+" euros"+(st.risks?", et "+st.risks+" objet à risque repéré":"")+".";
+}
+function renderInventories(){
+ const st=sessionStats();
+ const stats=$("sessionStats");
+ if(stats)stats.innerHTML=
+  `<div class="stat"><b>${st.count}</b><small>OBJETS UNIQUES (SESSION)</small></div>`+
+  `<div class="stat"><b>${st.dur}</b><small>DURÉE DE SESSION</small></div>`+
+  `<div class="stat"><b>${st.tot.priced?"≈ "+st.tot.mid.toLocaleString("fr-FR")+" €":"—"}</b><small>VALEUR ESTIMÉE</small></div>`+
+  `<div class="stat"><b>${st.cats}</b><small>CATÉGORIES</small></div>`+
+  `<div class="stat"><b>${st.best} %</b><small>MEILLEURE PROBABILITÉ</small></div>`+
+  `<div class="stat"><b>${st.risks}</b><small>OBJETS À RISQUE</small></div>`;
+ const list=$("inventoryList");if(!list)return;
+ list.innerHTML=inventories.map(inv=>{
+  const t=itemsTotals(inv.items);
+  return `<div class="db-row"><span class="db-icon">▦</span><span class="db-main"><b>${esc(inv.name)}</b><small>${new Date(inv.time).toLocaleString("fr-FR")} · ${t.count} objets · valeur ≈ ${t.lo.toLocaleString("fr-FR")} – ${t.hi.toLocaleString("fr-FR")} €</small></span><span class="inv-actions"><button data-compare="${inv.id}">COMPARER</button><button data-share-inv="${inv.id}">PARTAGER</button><button data-del-inv="${inv.id}">✕</button></span></div>`;
+ }).join("")||'<div class="empty">⌖<small>Aucun inventaire enregistré. Scanne une pièce, donne-lui un nom, puis ENREGISTRER.</small></div>';
+}
+function renderCompare(inv){
+ const box=$("compareResult");if(!box)return;
+ if(!S.registry.length){box.innerHTML='<p class="modal-note">Scanne d\'abord la pièce en mode direct (objets repérés dans le registre), puis relance la comparaison.</p>';return}
+ const c=compareInventory(inv);
+ const row=(label,rows,cls)=>`<div class="compare-row ${cls}"><b>${label}</b><span>${rows.length?esc(fmtList(rows)):"—"}</span></div>`;
+ box.innerHTML=`<div class="compare-box"><b>Comparaison avec « ${esc(inv.name)} »</b>`+
+  `<small>${c.same} toujours là · valeur ${c.before.mid.toLocaleString("fr-FR")} € → ${c.now.mid.toLocaleString("fr-FR")} € (${c.delta>=0?"+":"−"}${Math.abs(c.delta).toLocaleString("fr-FR")} €)</small>`+
+  row("＋ NOUVEAU",c.added,"added")+row("－ DISPARU",c.gone,"gone")+
+  `<small>Comparaison par type d'objet repéré : un objet non détecté peut être simplement hors champ ou mal éclairé.</small></div>`;
+}
+function reportText(title,items){
+ const t=itemsTotals(items);
+ return ["SCAN STARK — "+title,new Date().toLocaleString("fr-FR"),
+  t.count+" objets uniques, valeur estimée ≈ "+t.lo.toLocaleString("fr-FR")+" – "+t.hi.toLocaleString("fr-FR")+" € (indicatif)","",
+  ...items.slice().sort((x,y)=>y.best-x.best).map(r=>"#"+r.reg+" "+r.name+" — probabilité "+Math.round(r.best*100)+"% — "+fmtPrice(r.price)+(fmtDist(r.dist)?" — ≈ "+fmtDist(r.dist):""))
+ ].join("\n");
+}
+async function shareText(title,text){
+ try{
+  if(navigator.share){await navigator.share({title:"Scan Stark — "+title,text});return}
+  throw new Error("partage natif indisponible");
+ }catch(e){
+  if(e&&e.name==="AbortError")return;
+  try{await navigator.clipboard.writeText(text);toast("Partage natif indisponible : texte copié, colle-le où tu veux.");return}catch(e2){}
+  const a=document.createElement("a"),u=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
+  a.href=u;a.download="scan-stark-rapport.txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  toast("Rapport téléchargé en fichier texte.");
+ }
+}
+function shareReport(){
+ if(!S.registry.length){toast("Aucun objet repéré pour le moment : scanne une pièce d'abord.",true);return}
+ shareText("Rapport de scan",reportText("RAPPORT DE SCAN",snapshotItems()));
+}
+$("inventorySave")?.addEventListener("click",()=>{
+ const inv=saveInventory($("inventoryName").value);
+ if(!inv){toast("Aucun objet repéré pour le moment : scanne d'abord la pièce.",true);return}
+ $("inventoryName").value="";
+ toast("Inventaire « "+inv.name+" » enregistré : "+inv.items.length+" objets.");
+});
+$("inventoryList")?.addEventListener("click",e=>{
+ const cmp=e.target.closest("[data-compare]"),shr=e.target.closest("[data-share-inv]"),del=e.target.closest("[data-del-inv]");
+ if(cmp){const inv=inventories.find(i=>i.id===cmp.dataset.compare);if(inv){renderCompare(inv);speak(compareSummary(inv))}}
+ if(shr){const inv=inventories.find(i=>i.id===shr.dataset.shareInv);if(inv)shareText("Inventaire "+inv.name,reportText("INVENTAIRE : "+inv.name.toUpperCase(),inv.items))}
+ if(del){inventories=inventories.filter(i=>i.id!==del.dataset.delInv);persistInventories();renderInventories();toast("Inventaire supprimé.")}
+});
+$("reportShare")?.addEventListener("click",shareReport);
+
+/* Recherche guidée : « cherche le clavier » */
+function seekLabel(raw){
+ let t=String(raw||"").trim();
+ t=t.replace(/^(cherche|recherche|trouve(-| )moi|trouve|où est|ou est|où se trouve|ou se trouve)\s+/i,"");
+ t=t.replace(/^(le|la|les|l'|un|une|des|mon|ma|mes)\s+/i,"");
+ return t.trim();
+}
+function seekMatch(t,q){
+ if(!q||q.length<3)return false;
+ const names=[trackName(t),t.deepName||"",t.learnedName||"",byClass[t.cls]?.name||"",...(byClass[t.cls]?.synonyms||[])];
+ return names.some(n=>{const nn=norm(n||"");return nn.length>=3&&(nn.includes(q)||q.includes(nn))});
+}
+function cancelSeek(){
+ S.seek=null;$("seekBar")?.classList.add("hidden");
+}
+function startSeek(raw){
+ const label=seekLabel(raw),q=norm(label);
+ if(!label){speak("Dis-moi quoi chercher, par exemple : cherche le clavier.");return}
+ const found=visibleTracks().find(t=>seekMatch(t,q));
+ if(found){
+  S.locked=found.id;renderTrackList();updateFocus();
+  const d=fmtDist(distOf(found));
+  speak("Trouvé : "+trackName(found)+", "+positionOf(found)+(d?", à environ "+d:"")+". Je l'ai ciblé.");
+  return;
+ }
+ S.seek={q,label,started:Date.now()};
+ const bar=$("seekBar");if(bar){bar.classList.remove("hidden");$("seekText").textContent="⌕ Recherche : "+label+" — balaye lentement la pièce";}
+ const deep=(window.SCAN_DEEP_LABELS||[]).find(([en,fr])=>norm(fr).includes(q)||q.includes(norm(fr)));
+ const inDirect=OBJECTS.some(o=>norm(o.name).includes(q)||(o.synonyms||[]).some(sy=>norm(sy).includes(q)));
+ if(deep&&!inDirect){
+  E.deepQuery.value=deep[0];
+  speak("Je cherche "+label+". Il n'est pas dans les 80 objets du mode direct : balaye la pièce, et si je ne le trouve pas, lance le scan approfondi, je l'ai préparé pour le chercher.");
+ }else{
+  speak("Je cherche "+label+". Balaye lentement la pièce, je te préviens dès que je le vois.");
+ }
+}
+function checkSeek(){
+ if(!S.seek)return;
+ if(Date.now()-S.seek.started>90000){
+  const label=S.seek.label;cancelSeek();
+  speak("Je n'ai pas trouvé "+label+" en 90 secondes. Essaie le scan approfondi sur une image figée, ou rapproche-toi.");
+  return;
+ }
+ const t=visibleTracks().find(x=>seekMatch(x,S.seek.q));
+ if(!t)return;
+ const label=S.seek.label;cancelSeek();
+ S.locked=t.id;renderTrackList();updateFocus();
+ try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}
+ const d=fmtDist(distOf(t));
+ speak("Trouvé : "+trackName(t)+", "+positionOf(t)+(d?", à environ "+d:"")+", "+Math.round(t.score*100)+" pour cent de confiance. Je l'ai ciblé.");
+}
+setInterval(checkSeek,600);
+$("seekCancel")?.addEventListener("click",()=>{cancelSeek();toast("Recherche arrêtée.")});
+$("seekBtn")?.addEventListener("click",()=>{
+ const v=$("seekTextInput").value;if(!v.trim())return;
+ closeModal();startSeek(v);
+});
+$("seekTextInput")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("seekBtn").click()});
+
 })();

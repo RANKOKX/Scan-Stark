@@ -156,3 +156,28 @@ position proches, 2 min) et garde son numéro sans être recompté.
 Menu → Rapport des objets : meilleurs objets triés par probabilité,
 estimation de prix indicative par objet (`price-db.js`) et valeur totale
 estimée, copie du rapport, nouvelle session. Commande vocale « rapport ».
+
+## V9 — distance, suivi stable, alertes, mode nuit
+
+Distance estimée (taille typique par classe + fraction du cadre, lissée),
+suivi stabilisé (position prédite, anti-tremblement), alertes objets à
+risque (tranchants/chauds, bandeau + vibration), mode nuit/contraste,
+bouton lampe torche (refus honnête sur iOS Safari), voix étendue
+(distance, plus proche, plus cher, dangers, mode nuit/jour, torche, alertes).
+
+## V10 — inventaire de pièce, comparaison, recherche guidée, partage
+
+Menu → Inventaire de pièce : enregistrer l'inventaire d'une pièce scannée
+(nom libre, jusqu'à 20 inventaires, 80 objets chacun), statistiques de
+session (durée, objets uniques, catégories, meilleure probabilité,
+objets à risque, valeur estimée), comparaison avant/après avec le scan
+en cours (nouveau / disparu / toujours là, écart de valeur), partage
+natif du rapport et des inventaires (repli copie puis fichier texte).
+Inventaires sauvegardés localement et synchronisés sur le compte Google
+(Firestore, aucune image). Recherche guidée : « cherche le clavier » ou
+menu → CHERCHER — bandeau de recherche, balayage, annonce vocale +
+vibration + ciblage dès que l'objet apparaît (90 s max) ; si l'objet
+n'est que dans la bibliothèque approfondie, la requête du scan profond
+est préparée automatiquement. Voix : « enregistre l'inventaire de la
+chambre », « compare avec l'inventaire », « statistiques », « partage le
+rapport », « arrête la recherche ».

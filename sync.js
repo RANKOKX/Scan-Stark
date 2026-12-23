@@ -27,6 +27,7 @@ async function pull(){
    if(Array.isArray(data.customDevices)&&data.customDevices.length&&window.ScanStarkApp)
      ScanStarkApp.addCustomDevices(data.customDevices);
    if(data.settings&&window.ScanStarkApp)ScanStarkApp.applySettings(data.settings);
+   if(Array.isArray(data.inventories)&&window.ScanStarkApp)ScanStarkApp.setInventories(data.inventories);
    if(Array.isArray(data.history)&&data.history.length){
     try{
      const local=JSON.parse(localStorage.getItem("scan-history")||"[]");
@@ -44,7 +45,7 @@ async function pull(){
    await ScanStarkLearning.importJSON(JSON.stringify({format:"scan-stark-learning-v1",samples}));
    if(window.ScanStarkApp)ScanStarkApp.refreshLearned();
   }
-  status("Connecté : "+(user.email||user.displayName||"compte Google")+" · appareils et apprentissage synchronisés.");
+  status("Connecté : "+(user.email||user.displayName||"compte Google")+" · appareils, apprentissage et inventaires synchronisés.");
   diag("Synchronisation Google : données récupérées");
  }catch(e){
   console.warn("Pull sync",e);
@@ -57,8 +58,9 @@ async function pushNow(){
  try{
   const settings=window.ScanStarkApp?ScanStarkApp.getSettings():{};
   let history=[];try{history=JSON.parse(localStorage.getItem("scan-history")||"[]")}catch(e){}
+  const inventories=window.ScanStarkApp?ScanStarkApp.getInventories():[];
   await db.collection("users").doc(user.uid).set({
-   customDevices:localCustomDevices(),settings,history:history.slice(0,250),
+   customDevices:localCustomDevices(),settings,history:history.slice(0,250),inventories,
    email:user.email||"",updatedAt:Date.now()
   },{merge:true});
   if(window.ScanStarkLearning){
