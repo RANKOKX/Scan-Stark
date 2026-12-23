@@ -25,9 +25,9 @@ const E={
  upgradeBanner:$("upgradeBanner"),upgradeStatus:$("upgradeStatus"),upgradeFastWorkspaceBtn:$("upgradeFastWorkspaceBtn"),retryWorkspaceBtn:$("retryWorkspaceBtn")
 };
 const cfg={
- eco:{width:480,interval:430,max:12,label:"Analyse 480 px · cadence éco"},
- balanced:{width:640,interval:260,max:20,label:"Analyse 640 px · cadence équilibrée"},
- precise:{width:800,interval:180,max:25,label:"Analyse 800 px · cadence précise"}
+ eco:{width:416,interval:40,max:12,label:"Analyse 416 px · cadence rapide 24+ ips"},
+ balanced:{width:512,interval:42,max:20,label:"Analyse 512 px · cadence 24 ips visée"},
+ precise:{width:640,interval:60,max:25,label:"Analyse 640 px · cadence précise"}
 };
 const S={
  model:null,engineType:"coco",modelName:"COCO-SSD Lite MobileNet V2",backend:"—",ready:false,loading:false,upgrading:false,upgradeCancelled:false,upgradeToken:0,forceFast:false,
@@ -271,7 +271,7 @@ function sourceElement(){return S.imageMode?E.photo:E.video}
 function startLoop(){stopLoop();S.running=true;const frame=now=>{
  if(!S.running)return;S.raf=requestAnimationFrame(frame);S.displayFrames++;
  if(S.lastDisplay&&now-S.lastDisplay>0){const fps=1000/(now-S.lastDisplay);E.displayFps.textContent=fps.toFixed(0)}S.lastDisplay=now;
- draw(now);
+ flowTrack(now);draw(now);
  if(S.paused||S.deepFrozen||S.busy||!S.model||(!S.imageMode&&E.video.readyState<2))return;
  const q=cfg[S.quality];if(now-S.lastInfer<q.interval)return;
  S.busy=true;S.lastInfer=now;const t0=performance.now();
@@ -561,7 +561,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=13.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=14.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -1226,4 +1226,61 @@ setMode(["rapide","normal","approfondi"].includes(S.mode)?S.mode:"normal");
   toast("Compteur arrêté.");
  });
 })();
+
+/* ===== V14 : suivi visuel 24+ ips entre les détections =====
+   Template matching léger sur image 160 px : chaque cadre est recollé
+   à l'objet ~30 fois/s, la détection IA corrige en arrière-plan. */
+const FLOW_W=160;let flowCanvas=null,flowGray=null,flowPrevAt=0,flowFpsStamps=[];
+function flowFrame(){
+ const src=sourceElement(),w0=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h0=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
+ if(!w0||!h0)return null;
+ const h=Math.max(1,Math.round(FLOW_W*h0/w0));
+ if(!flowCanvas){flowCanvas=document.createElement("canvas")}
+ flowCanvas.width=FLOW_W;flowCanvas.height=h;
+ const ctx=flowCanvas.getContext("2d",{willReadFrequently:true});
+ ctx.drawImage(src,0,0,FLOW_W,h);
+ const d=ctx.getImageData(0,0,FLOW_W,h).data,g=new Uint8Array(FLOW_W*h);
+ for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=(d[i]*3+d[i+1]*5+d[i+2]*2)/10;
+ return{g,h,scale:FLOW_W/w0};
+}
+function flowTemplate(t,f){
+ const cx=(t.box[0]+t.box[2]/2)*f.scale,cy=(t.box[1]+t.box[3]/2)*f.scale;
+ const tpl=new Uint8Array(64);
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+  const px=Math.max(0,Math.min(FLOW_W-1,Math.round(cx+(x-3.5)*2)));
+  const py=Math.max(0,Math.min(f.h-1,Math.round(cy+(y-3.5)*2)));
+  tpl[y*8+x]=f.g[py*FLOW_W+px];
+ }
+ t.flowTpl=tpl;t.flowAt=performance.now();
+}
+function flowTrack(now){
+ if(S.paused||S.deepFrozen||!S.tracks.length)return;
+ if(now-flowPrevAt<33)return; /* ~30 ips de suivi visuel */
+ const dt=Math.min(.1,(now-flowPrevAt)/1000||.033);flowPrevAt=now;
+ const f=flowFrame();if(!f)return;
+ flowFpsStamps.push(now);flowFpsStamps=flowFpsStamps.filter(ts=>now-ts<2000);
+ if(E.inferFps&&S.mode!=="approfondi")E.inferFps.textContent=(flowFpsStamps.length/2).toFixed(0)+" ips suivi";
+ for(const t of S.tracks){
+  if(t.alpha<.2||String(t.cls).startsWith("deep:"))continue;
+  if(!t.flowTpl||now-t.flowAt>700){flowTemplate(t,f);continue}
+  const cx=(t.box[0]+t.box[2]/2)*f.scale+(t.velocity?.[0]||0)*dt*f.scale;
+  const cy=(t.box[1]+t.box[3]/2)*f.scale+(t.velocity?.[1]||0)*dt*f.scale;
+  let best=1e9,bx=0,by=0;
+  for(let oy=-12;oy<=12;oy+=2)for(let ox=-12;ox<=12;ox+=2){
+   let sad=0;
+   for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const px=Math.round(cx+ox+(x-3.5)*2),py=Math.round(cy+oy+(y-3.5)*2);
+    if(px<0||py<0||px>=FLOW_W||py>=f.h){sad+=255;continue}
+    sad+=Math.abs(f.g[py*FLOW_W+px]-t.flowTpl[y*8+x]);
+   }
+   if(sad<best){best=sad;bx=ox;by=oy}
+  }
+  if(best/64<42){
+   const dx=bx/f.scale,dy=by/f.scale;
+   t.box[0]+=dx;t.box[1]+=dy;
+   t.velocity=[(t.velocity?.[0]||0)*.6+(dx/dt)*.4,(t.velocity?.[1]||0)*.6+(dy/dt)*.4,t.velocity?.[2]||0,t.velocity?.[3]||0];
+   if(now-t.flowAt>350)flowTemplate(t,f);
+  }
+ }
+}
 })();
