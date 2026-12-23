@@ -91,10 +91,10 @@ async function loadAny(urls,globalName,perCdnMs=4200){
  throw last||new Error("CDN indisponible");
 }
 const CDN={
- tf:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js","https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js"],
- coco:["https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js","https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"],
+ tf:["lib/tf.min.js","https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js","https://unpkg.com/@tensorflow/tfjs@4.22.0/dist/tf.min.js"],
+ coco:["lib/coco-ssd.min.js","https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js","https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"],
  wasm:["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js","https://unpkg.com/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js"],
- mobile:["https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js","https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"]
+ mobile:["lib/mobilenet.min.js","https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js","https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"]
 };
 async function chooseFastBackend(){
  boot("Préparation du moteur TensorFlow.js","TensorFlow.js sélectionne automatiquement le backend pris en charge par ce navigateur (WebGL si disponible, sinon CPU).","Initialisation du backend automatique…","BUDGET BACKEND : 8 S");
@@ -118,7 +118,7 @@ async function loadFastModel(){
  const started=performance.now();S.loadStartedAt=started;S.modelStart=started;S.loading=true;S.bootError=false;
  E.retry.classList.add("hidden");E.fastBtn.classList.remove("hidden");E.fastBtn.textContent="⚡ PASSER AU MODÈLE RAPIDE";E.camera.disabled=false;
  ["libs","model","backend","warm"].forEach(k=>bootStep(k,"wait"));bootStep("libs","active");
- boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont chargés en parallèle depuis deux CDN. Le délai de chaque CDN est borné.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 32 S MAX");
+ boot("Chargement du modèle rapide","TensorFlow.js et COCO-SSD sont hébergés directement sur ce site (plus de CDN bloqué), avec repli CDN si besoin.","Bibliothèques TFJS + COCO-SSD…","BUDGET CDN : 32 S MAX");
  diag("Démarrage du modèle rapide");
  try{
   await withTimeout(Promise.all([loadAny(CDN.tf,"tf",15000),loadAny(CDN.coco,"cocoSsd",15000)]),32000,"Les bibliothèques n'ont pas répondu après deux CDN (budget 32 s).");
@@ -129,7 +129,7 @@ async function loadFastModel(){
   for(let attempt=1;attempt<=2&&!model;attempt++){
    const dlStart=performance.now();
    const progressTimer=setInterval(()=>{const sec=Math.round((performance.now()-dlStart)/1000);if(E.bootSubstate)E.bootSubstate.textContent=`Téléchargement des poids COCO-SSD (18,6 Mo)… ${sec} s écoulées (essai ${attempt}/2)`},1000);
-   const modelPromise=cocoSsd.load({base:"lite_mobilenet_v2"});
+   const modelPromise=attempt===1?cocoSsd.load({base:"lite_mobilenet_v2",modelUrl:"models/ssdlite/model.json"}):cocoSsd.load({base:"lite_mobilenet_v2"});
    try{model=await withTimeout(modelPromise,90000,"Le modèle COCO-SSD Lite n'a pas répondu dans le budget de 90 s.")}
    catch(e){lastModelError=e;diag("Téléchargement modèle lent/échoué","warning",`essai ${attempt} : `+e.message);if(attempt===1&&E.bootSubstate)E.bootSubstate.textContent="Premier essai trop lent : nouvel essai, le cache du navigateur aide…"}
    finally{clearInterval(progressTimer)}
@@ -561,7 +561,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=11.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=11.1",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
