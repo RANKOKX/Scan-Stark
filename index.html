@@ -5,26 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04111f">
 <meta name="description" content="Scan Stark — assistant visuel local et suivi d'objets.">
-<title>Scan Stark — V10</title>
+<title>Scan Stark — V11</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
-<link rel="stylesheet" href="styles.css?v=10.0">
-<script defer src="objects-db.js?v=10.0"></script>
-<script defer src="devices-db.js?v=10.0"></script>
-<script defer src="learning.js?v=10.0"></script>
-<script defer src="deep-labels.js?v=10.0"></script>
-<script defer src="price-db.js?v=10.0"></script>
+<link rel="stylesheet" href="styles.css?v=11.0">
+<script defer src="objects-db.js?v=11.0"></script>
+<script defer src="devices-db.js?v=11.0"></script>
+<script defer src="learning.js?v=11.0"></script>
+<script defer src="deep-labels.js?v=11.0"></script>
+<script defer src="price-db.js?v=11.0"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script defer src="firebase-config.js?v=10.0"></script>
-<script defer src="app.js?v=10.0"></script>
-<script defer src="sync.js?v=10.0"></script>
+<script defer src="firebase-config.js?v=11.0"></script>
+<script defer src="app.js?v=11.0"></script>
+<script defer src="sync.js?v=11.0"></script>
 </head>
 <body>
 <main id="app">
+<div id="netBar" class="net-bar hidden" role="status">Hors ligne — la détection locale continue si le modèle est chargé ; téléchargements et synchro en pause.</div>
 <section id="home" class="home">
-  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V10</span></h1></div><span class="version">V10</span></header>
+  <header class="brand"><div class="brand-symbol"><i></i><i></i><i></i></div><div><span class="overline">SYSTÈME DE PERCEPTION PERSONNEL</span><h1>SCAN <b>STARK</b> <span>V11</span></h1></div><span class="version">V11</span></header>
   <div class="home-grid">
     <div class="hero-copy">
       <div class="hero-orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><span class="orbit-dot"></span></div>
@@ -49,6 +50,7 @@
         <button id="cameraBtn" class="primary"><span>⌁</span> ACTIVER LA CAMÉRA <b>↗</b></button>
         <button id="retryBtn" class="outline hidden">↻ RÉESSAYER LE CHARGEMENT</button><button id="fastBtn" class="outline hidden">⚡ PASSER AU MODÈLE RAPIDE</button><button id="diagnosticsBtn" class="outline">⌁ JOURNAL DIAGNOSTIC</button>
         <button id="imageBtn" class="secondary">▧　IMPORTER UNE IMAGE</button>
+        <button id="helpHomeBtn" class="secondary">?　AIDE &amp; COMMANDES VOCALES</button>
         <input id="fileInput" type="file" accept="image/*" hidden>
       </div>
       <div class="boot-help" id="bootHelp">Le modèle rapide est chargé en premier. Si une amélioration optionnelle prend trop longtemps, Scan Stark conserve automatiquement le moteur rapide.</div>
@@ -63,7 +65,7 @@
   <video id="video" playsinline muted></video><img id="photo" class="photo hidden" alt="Image importée">
   <canvas id="hud"></canvas><div class="scan-sweep"></div><div class="frame-guides"><i></i><i></i><i></i><i></i></div>
   <header class="topbar">
-    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V10</small></div></div>
+    <div class="top-brand"><div class="mini-symbol">S</div><div><strong>SCAN <b>STARK</b></strong><small>SCAN STARK V11</small></div></div>
     <div class="metrics">
       <div><small>HEURE</small><b id="clock">--:--:--</b></div>
       <div><small>FPS AFF.</small><b id="displayFps">0</b></div>
@@ -146,7 +148,66 @@
       <button id="alertsBtn">⚠　Alertes objets à risque</button>
       <button data-open="settingsModal">⚙　Réglages</button>
       <button data-open="diagnosticsModal">⌁　Journal diagnostic</button>
+      <button data-open="helpModal">?　Aide &amp; commandes vocales</button>
     </div>
+  </section>
+    <section id="helpModal" class="modal hidden">
+    <div class="modal-head"><div><small>SCAN STARK / GUIDE RAPIDE</small><h2>Aide &amp; commandes</h2></div><button class="close-modal">×</button></div>
+    <p class="modal-intro">Touche une commande pour l'essayer tout de suite, ou dis-la à voix haute avec le bouton <b>VOIX</b>. Tout est calculé sur ton téléphone : aucune image n'est envoyée.</p>
+    <p class="menu-section">VOIR &amp; COMPRENDRE</p>
+    <div class="help-chips">
+      <button data-cmd="qu'est-ce que tu vois">« Qu'est-ce que tu vois ? »</button>
+      <button data-cmd="c'est quoi ça">« C'est quoi ça ? »</button>
+      <button data-cmd="combien d'objets">« Combien d'objets ? »</button>
+      <button data-cmd="le plus proche">« Le plus proche »</button>
+      <button data-cmd="à quelle distance">« À quelle distance ? »</button>
+      <button data-cmd="dangers">« Dangers »</button>
+    </div>
+    <p class="menu-section">CHERCHER &amp; SCANNER</p>
+    <div class="help-chips">
+      <button data-cmd="cherche le clavier">« Cherche le clavier »</button>
+      <button data-cmd="où est le clavier">« Où est le clavier ? »</button>
+      <button data-cmd="lance le scan approfondi">« Lance le scan approfondi »</button>
+      <button data-cmd="prends une photo">« Prends une photo »</button>
+      <button data-cmd="pause">« Pause »</button>
+      <button data-cmd="reprends">« Reprends »</button>
+    </div>
+    <p class="menu-section">RAPPORT, PRIX &amp; INVENTAIRE</p>
+    <div class="help-chips">
+      <button data-cmd="rapport">« Rapport »</button>
+      <button data-cmd="l'objet le plus cher">« L'objet le plus cher »</button>
+      <button data-cmd="statistiques">« Statistiques »</button>
+      <button data-cmd="enregistre l'inventaire de la chambre">« Enregistre l'inventaire de la chambre »</button>
+      <button data-cmd="compare avec l'inventaire">« Compare avec l'inventaire »</button>
+      <button data-cmd="partage le rapport">« Partage le rapport »</button>
+    </div>
+    <p class="menu-section">RÉGLAGES À LA VOIX</p>
+    <div class="help-chips">
+      <button data-cmd="mode nuit">« Mode nuit »</button>
+      <button data-cmd="mode jour">« Mode jour »</button>
+      <button data-cmd="mes appareils">« Mes appareils »</button>
+      <button data-cmd="apprends cet objet">« Apprends cet objet »</button>
+      <button data-cmd="historique">« Historique »</button>
+      <button data-cmd="réglages">« Réglages »</button>
+    </div>
+    <p class="menu-section">BIEN SCANNER</p>
+    <ul class="help-list">
+      <li><b>Lumière :</b> une pièce bien éclairée change tout. Le soir, active le mode nuit.</li>
+      <li><b>Distance :</b> vise l'objet entier, à 0,5–3 m, et bouge lentement : le suivi se stabilise.</li>
+      <li><b>Mode direct (80 objets)</b> = temps réel. <b>Scan approfondi (165 objets)</b> = image figée, plus lent, premier téléchargement ≈ 155 Mo (Wi-Fi conseillé).</li>
+      <li><b>Numéros :</b> chaque objet garde son numéro (#) sans être recompté s'il repasse.</li>
+      <li><b>Prix et distance</b> sont des estimations indicatives, pas des mesures.</li>
+    </ul>
+    <p class="menu-section">SI ÇA BLOQUE</p>
+    <ul class="help-list">
+      <li><b>Caméra refusée :</b> Réglages iPhone → Safari → Caméra → Autoriser, puis recharge la page.</li>
+      <li><b>Micro refusé :</b> même endroit pour Microphone. Sinon, écris ta question dans le menu.</li>
+      <li><b>Modèle qui ne charge pas :</b> vérifie le Wi-Fi, désactive un bloqueur de contenu, puis « Réessayer le chargement ». Le premier chargement fait ≈ 19 Mo.</li>
+      <li><b>Hors ligne :</b> si le modèle est déjà chargé, la détection continue ; téléchargements et synchro Google attendent le retour du réseau.</li>
+      <li><b>Ça rame :</b> Réglages → Qualité « Éco ». Scan Stark baisse aussi tout seul la qualité si ça chauffe, et te prévient.</li>
+      <li><b>Ancienne version affichée :</b> ferme l'onglet Safari et rouvre le lien.</li>
+    </ul>
+    <p class="modal-note">Diagnostic détaillé : Menu → Journal diagnostic. Connexion Google (optionnelle) : Menu → Compte Google, pour retrouver appareils appris et inventaires sur un autre appareil.</p>
   </section>
   <section id="databaseModal" class="modal hidden">
     <div class="modal-head"><div><small>INDEX LOCAL / 80 CLASSES COCO</small><h2>Base d'objets</h2></div><button class="close-modal">×</button></div>

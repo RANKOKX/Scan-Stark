@@ -40,7 +40,7 @@ const S={
  cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
  night:(()=>{try{return localStorage.getItem("scan-night")==="1"}catch(e){return false}})(),
  alerts:(()=>{try{return localStorage.getItem("scan-alerts")!=="0"}catch(e){return true}})(),
- torch:false,riskAlerted:{},seek:null,sessionStarted:Date.now()
+ torch:false,riskAlerted:{},seek:null,sessionStarted:Date.now(),latencyEma:0,slowStreak:0,perfCooldownUntil:0,wasOffline:false
 };
 const OBJECTS=window.SCAN_OBJECTS||[],DEVICES=[...(window.SCAN_DEVICES||[])];
 try{const custom=JSON.parse(localStorage.getItem("scan-custom-devices")||"[]");custom.forEach(d=>{if(d.id&&!DEVICES.some(x=>x.id===d.id))DEVICES.push(d)})}catch(e){}
@@ -208,7 +208,7 @@ function cancelUpgradeToFast(){
  else loadFastModel();
 }
 function loadModel(){return loadFastModel()}
-function friendlyModelError(err){return "Le moteur IA n'a pas pu démarrer : "+(err?.message||"erreur réseau ou navigateur")+". Vérifiez le Wi-Fi, désactivez temporairement un bloqueur de contenu, rechargez la page ou utilisez l'import d'image après avoir réessayé."}
+function friendlyModelError(err){if(!navigator.onLine)return "Tu es hors ligne et le modèle n'est pas encore en cache sur cet appareil. Reconnecte-toi en Wi-Fi, puis touche « Réessayer le chargement » (premier téléchargement ≈ 19 Mo).";return "Le moteur IA n'a pas pu démarrer : "+(err?.message||"erreur réseau ou navigateur")+". Vérifie le Wi-Fi, désactive temporairement un bloqueur de contenu, puis touche « Réessayer le chargement ». Astuce : Menu → Aide & commandes."}
 function tickClock(){E.clock.textContent=new Date().toLocaleTimeString("fr-FR",{hour12:false});E.elapsed.textContent=fmtTime(performance.now()-((S.loading||S.upgrading)?S.loadStartedAt:S.startedAt))}
 setInterval(tickClock,500);tickClock();
 
@@ -241,7 +241,8 @@ function renderHistory(){
 }
 E.clearHistory.addEventListener("click",()=>{S.history=[];localStorage.removeItem("scan-history");renderHistory();toast("Historique local effacé.");window.ScanStarkSync?.push()});
 
-function showWorkspace(mode){E.home.classList.add("hidden");E.work.classList.remove("hidden");E.viewMode.textContent=mode;resizeCanvas();renderDevices()}
+function showWorkspace(mode){E.home.classList.add("hidden");E.work.classList.remove("hidden");E.viewMode.textContent=mode;resizeCanvas();renderDevices();
+ try{if(!localStorage.getItem("scan-help-seen")){localStorage.setItem("scan-help-seen","1");setTimeout(()=>toast("Astuce : bouton VOIX puis « aide » pour toutes les commandes, ou Menu → Aide."),1200)}}catch(e){}}
 async function startCamera(){
  if(!navigator.mediaDevices?.getUserMedia){toast("Caméra indisponible dans ce navigateur. Utilisez HTTPS sur Safari récent ou importez une image.",true);return}
  stopStream();S.tracks=[];S.locked=null;S.imageMode=false;E.photo.classList.add("hidden");E.video.classList.remove("hidden");
@@ -258,6 +259,8 @@ async function startCamera(){
   if(err.name==="NotAllowedError"||err.name==="PermissionDeniedError")msg="Accès caméra refusé. Autorisez la caméra pour ce site dans les réglages de Safari, puis réessayez.";
   else if(err.name==="NotFoundError")msg="Aucune caméra détectée. Connectez une webcam ou utilisez une image.";
   else if(err.name==="NotReadableError")msg="La caméra est utilisée par une autre application. Fermez-la puis réessayez.";
+  else if(err.name==="OverconstrainedError")msg="Cette caméra ne supporte pas le format demandé. Réessaie, ou change de caméra dans le menu.";
+  else if(err.name==="AbortError")msg="Ouverture caméra interrompue. Réessaie dans quelques secondes.";
   else if(!isSecureContext)msg="La caméra nécessite HTTPS ou localhost. Ouvrez la version GitHub Pages sécurisée.";
   toast(msg,true);S.cameraPending=false;
  }
@@ -289,6 +292,14 @@ function startLoop(){stopLoop();S.running=true;const frame=now=>{
   const clean=nonMaxSuppression(mapped,.52).filter(p=>p.score>=S.threshold);
   const t1=performance.now(),duration=t1-t0;S.inferStamps.push(t1);S.inferStamps=S.inferStamps.filter(ts=>t1-ts<2000);
   E.inferFps.textContent=(S.inferStamps.length/2).toFixed(1);E.latency.textContent=duration.toFixed(0)+" ms";
+  S.latencyEma=S.latencyEma?S.latencyEma*.8+duration*.2:duration;
+  if(S.latencyEma>cfg[S.quality].interval*1.7)S.slowStreak++;else S.slowStreak=0;
+  if(S.slowStreak>=10&&S.quality!=="eco"&&Date.now()>S.perfCooldownUntil){
+   S.slowStreak=0;S.perfCooldownUntil=Date.now()+120000;
+   S.quality=S.quality==="precise"?"balanced":"eco";E.quality.value=S.quality;E.qualityNote.textContent=cfg[S.quality].label;
+   diag("Qualité abaissée automatiquement (latence "+Math.round(S.latencyEma)+" ms)","warning",S.quality);
+   toast("Pour rester fluide, qualité passée en "+(S.quality==="eco"?"Éco":"Équilibré")+". Modifiable dans Réglages.");
+  }
   updateTracks(clean,t1);S.lastPreds=clean;
   if(window.mobilenet && S.tracks.some(t=>!t.learnCheckAt||Date.now()-t.learnCheckAt>2600))classifyVisibleTracks();
   renderTrackList();updateFocus();const nTr=S.tracks.filter(t=>t.alpha>.18).length;E.trackCount.textContent=String(nTr).padStart(2,"0");$("objectsChipCount").textContent=nTr;
@@ -409,7 +420,7 @@ function getRect(box){
 function draw(now){
  const ctx=E.canvas.getContext("2d"),r=E.canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
  for(const t of S.tracks){const dt=Math.min(.18,Math.max(0,(now-t.seen)/1000));const predicted=t.box.map((v,i)=>v+(t.velocity?.[i]||0)*dt*.42);const p=getRect(predicted);const a=t.alpha;if(a<.03)continue;
- ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.locked===t.id?18:9;
+ ctx.save();ctx.globalAlpha=a;const c=riskOf(t)?"#ffb454":S.night?"#ffd27d":"#61edff",k=Math.max(9,Math.min(22,Math.min(p.w,p.h)*.22));ctx.strokeStyle=c;ctx.lineWidth=S.locked===t.id?2.7:1.55;ctx.shadowColor=c;ctx.shadowBlur=S.tracks.length>8?0:(S.locked===t.id?18:9);
  // Cadre principal à coins.
  ctx.beginPath();ctx.moveTo(p.x,p.y+k);ctx.lineTo(p.x,p.y);ctx.lineTo(p.x+k,p.y);ctx.moveTo(p.x+p.w-k,p.y);ctx.lineTo(p.x+p.w,p.y);ctx.lineTo(p.x+p.w,p.y+k);ctx.moveTo(p.x+p.w,p.y+p.h-k);ctx.lineTo(p.x+p.w,p.y+p.h);ctx.lineTo(p.x+p.w-k,p.y+p.h);ctx.moveTo(p.x+k,p.y+p.h);ctx.lineTo(p.x,p.y+p.h);ctx.lineTo(p.x,p.y+p.h-k);ctx.stroke();
  // Volume pseudo-3D : décalage graphique indicatif, pas une profondeur mesurée.
@@ -453,7 +464,7 @@ function updateFocus(){
  E.focusConfidence.textContent=`${Math.round(t.score*100)} %`;
  if(E.focusDistance){const fd=fmtDist(distOf(t));E.focusDistance.textContent=fd?"DISTANCE ≈ "+fd:"DISTANCE ≈ —"}
 }
-function resizeCanvas(){const r=E.canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.4);E.canvas.width=Math.max(1,Math.round(r.width*dpr));E.canvas.height=Math.max(1,Math.round(r.height*dpr));E.canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);draw(performance.now())}
+function resizeCanvas(){const r=E.canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);E.canvas.width=Math.max(1,Math.round(r.width*dpr));E.canvas.height=Math.max(1,Math.round(r.height*dpr));E.canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);draw(performance.now())}
 function setThreshold(v){S.threshold=Number(v)/100;E.thresholdText.textContent=v+" %";E.thresholdMini.textContent=v+"%"}
 E.threshold.addEventListener("input",()=>setThreshold(E.threshold.value));
 E.quality.value=S.quality;E.quality.addEventListener("change",()=>{S.quality=E.quality.value;localStorage.setItem("scan-quality",S.quality);E.qualityNote.textContent=cfg[S.quality].label;toast("Qualité réglée : "+E.quality.options[E.quality.selectedIndex].text)});
@@ -550,7 +561,7 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=10.0",{type:"module"});
+ const w=new Worker("deep-worker.js?v=11.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
@@ -769,7 +780,7 @@ function handleVoice(raw){
  if(/reglages|parametres/.test(q)){openModal("settingsModal");say("Voici les réglages.");return}
  if(/menu/.test(q)){openModal("menuModal");say("Voici le menu.");return}
  if(/bonjour|salut|qui es tu/.test(q)){say("Bonjour Gabriel. Je suis Scan Stark, ton assistant visuel local. Demande-moi ce que je vois, ou lance le scan approfondi.");return}
- if(/aide|que peux tu faire|commandes/.test(q)){say("Tu peux me demander : qu'est-ce que tu vois, c'est quoi ça, à quelle distance, le plus proche, où est le clavier, lance le scan approfondi, cherche le clavier, enregistre l'inventaire de la chambre, compare avec l'inventaire, statistiques, partage le rapport, mode nuit, dangers, ou prends une photo.");return}
+ if(/aide|que peux tu faire|commandes/.test(q)){openModal("helpModal");say("Voici l'aide complète : toutes les commandes, classées, à toucher ou à dire. Par exemple : qu'est-ce que tu vois, cherche le clavier, rapport, ou lance le scan approfondi.");return}
  const t=findTrack(heard);
  if(t){S.locked=t.id;renderTrackList();updateFocus();say("Oui, je vois "+trackName(t)+", "+positionOf(t)+", à "+Math.round(t.score*100)+" pour cent.");return}
  say("Je n'ai pas compris. Essaie : qu'est-ce que tu vois, c'est quoi ça, ou lance le scan approfondi.");
@@ -790,8 +801,11 @@ $("voiceBtn").addEventListener("click",()=>{
  };
  recognition.onerror=e=>{
    listening=false;$("voiceBtn").classList.remove("listening");
-   const msg=e.error==="not-allowed"?"Micro refusé : autorise le micro pour ce site dans Safari.":
-     e.error==="no-speech"?"Je n'ai rien entendu, réessaie.":"Reconnaissance vocale interrompue ("+e.error+").";
+   const msg=e.error==="not-allowed"||e.error==="service-not-allowed"?"Micro refusé : Réglages iPhone → Safari → Microphone → Autoriser. Sinon écris ta question dans le menu.":
+     e.error==="no-speech"?"Je n'ai rien entendu : rapproche le téléphone et réessaie.":
+     e.error==="audio-capture"?"Aucun micro détecté sur cet appareil : écris ta question dans le menu.":
+     e.error==="network"?"Reconnaissance vocale sans réseau : vérifie ta connexion, ou écris ta question dans le menu.":
+     "Reconnaissance vocale interrompue ("+e.error+"). Réessaie, ou écris ta question dans le menu.";
    toast(msg,true);$("voiceAnswer").textContent=msg;
  };
  recognition.onend=()=>{listening=false;$("voiceBtn").classList.remove("listening")};
@@ -1077,5 +1091,27 @@ $("seekBtn")?.addEventListener("click",()=>{
  closeModal();startSeek(v);
 });
 $("seekTextInput")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("seekBtn").click()});
+
+
+/* ===== V11 : aide intégrée, réseau, robustesse ===== */
+document.querySelectorAll("[data-cmd]").forEach(b=>b.addEventListener("click",()=>{closeModal();handleVoice(b.dataset.cmd)}));
+$("helpHomeBtn")?.addEventListener("click",()=>openModal("helpModal"));
+function updateNet(){
+ const bar=$("netBar");if(!bar)return;
+ if(!navigator.onLine){S.wasOffline=true;bar.classList.remove("hidden");diag("Hors ligne détecté","warning")}
+ else{bar.classList.add("hidden");if(S.wasOffline){S.wasOffline=false;diag("Connexion rétablie");if(!E.work.classList.contains("hidden"))toast("Connexion rétablie.")}}
+}
+window.addEventListener("offline",updateNet);
+window.addEventListener("online",updateNet);
+updateNet();
+let lastGlobalErrorToast=0;
+window.addEventListener("error",e=>{diag("Erreur page : "+(e.message||"inconnue"),"error")});
+window.addEventListener("unhandledrejection",e=>{
+ diag("Promesse rejetée : "+(e.reason?.message||String(e.reason||"inconnue")),"error");
+ if(Date.now()-lastGlobalErrorToast>30000&&!E.work.classList.contains("hidden")){
+  lastGlobalErrorToast=Date.now();
+  toast("Petit souci technique journalisé (Menu → Journal diagnostic). Le scan continue si possible.",true);
+ }
+});
 
 })();

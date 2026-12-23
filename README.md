@@ -1,4 +1,4 @@
-# Scan Stark — V9
+# Scan Stark — V11
 
 Version statique à publier directement sur GitHub Pages. Aucun build, aucun backend applicatif, aucun compte, aucune clé API. La caméra et les images importées sont analysées dans le navigateur ; l'application n'envoie pas de photo/vidéo à un serveur applicatif.
 
@@ -181,3 +181,16 @@ n'est que dans la bibliothèque approfondie, la requête du scan profond
 est préparée automatiquement. Voix : « enregistre l'inventaire de la
 chambre », « compare avec l'inventaire », « statistiques », « partage le
 rapport », « arrête la recherche ».
+
+## V11 — finitions : aide intégrée, erreurs claires, perf mobile
+
+Menu → **Aide & commandes vocales** (ou voix « aide », ou bouton sur
+l'accueil) : toutes les commandes classées par thème, à toucher pour les
+essayer ou à dire à voix haute, conseils de scan et dépannage pas à pas
+(caméra/micro refusés, modèle qui ne charge pas, hors ligne, lenteurs).
+Bandeau hors ligne honnête (la détection locale continue si le modèle est
+chargé). Messages d'erreur précisés (caméra, micro, modèle, réseau).
+Performance mobile : si la latence reste trop élevée, la qualité baisse
+d'un cran automatiquement avec un message (modifiable dans Réglages) ;
+résolution du HUD plafonnée et ombres coupées quand il y a beaucoup
+d'objets. Erreurs inattendues journalisées dans le journal diagnostic.
