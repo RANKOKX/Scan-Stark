@@ -37,7 +37,7 @@ const S={
  tracks:[],nextId:1,registry:[],nextReg:1,locked:null,cameraMotionLevel:0,frameTimes:[],inferTimes:[],inferStamps:[],displayFrames:0,lastDisplay:0,
  toastTimer:0,startedAt:performance.now(),cameraReady:false,streamReleased:false,analysis:document.createElement("canvas"),
  history:(()=>{try{const h=JSON.parse(localStorage.getItem("scan-history")||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}})(), lastPreds:[],sourceW:0,sourceH:0,
- cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
+ cameraPending:false,bootError:false,modelStart:0,classifying:false,diagnostics:[],loadStartedAt:0,deepFrozen:false,mode:(()=>{try{return localStorage.getItem("scan-mode")||"normal"}catch(e){return "normal"}})(),deepLiveBusy:false,deepLiveTimer:0,deepWasImage:false,deepBusy:false,deepWorker:null,deepSeq:0,
  night:(()=>{try{return localStorage.getItem("scan-night")==="1"}catch(e){return false}})(),
  alerts:(()=>{try{return localStorage.getItem("scan-alerts")!=="0"}catch(e){return true}})(),
  torch:false,riskAlerted:{},seek:null,sessionStarted:Date.now(),latencyEma:0,slowStreak:0,perfCooldownUntil:0,wasOffline:false
@@ -224,7 +224,7 @@ E.layer.addEventListener("click",e=>{if(e.target===E.layer)closeModal()});
 document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openModal(b.dataset.open)));
 $("openDevices").addEventListener("click",()=>openModal("devicesModal"));
 $("menuBtn").addEventListener("click",()=>openModal("menuModal"));
-$("menuDeepBtn").addEventListener("click",()=>{closeModal();if(S.deepFrozen&&!S.deepBusy)openModal("deepModal");else openDeep()});
+$("menuDeepBtn").addEventListener("click",()=>openModal("analyseModal"));
 $("objectsChip").addEventListener("click",()=>document.body.classList.toggle("show-tracked"));
 
 function renderObjectDB(query=""){
@@ -561,13 +561,13 @@ const DEEP_LABELS=window.SCAN_DEEP_LABELS||[];
 if(E.deepCount)E.deepCount.textContent=DEEP_LABELS.length+" objets";
 function deepWorker(){
  if(S.deepWorker)return S.deepWorker;
- const w=new Worker("deep-worker.js?v=11.2",{type:"module"});
+ const w=new Worker("deep-worker.js?v=12.0",{type:"module"});
  w.onmessage=e=>{
   const m=e.data;
   if(m.t==="prog"){E.deepProgressWrap.classList.remove("hidden");E.deepBar.style.width=m.pct+"%";
    E.deepStatus.textContent=`Téléchargement du modèle approfondi : ${m.mb} / ${m.tot} Mo (${m.pct} %). Première fois seulement, gardez le Wi-Fi.`}
-  else if(m.t==="result")deepResult(m);
-  else if(m.t==="err")deepError(m.msg);
+  else if(m.t==="result"){if(S.mode==="approfondi"&&!S.deepFrozen)deepLiveResult(m);else deepResult(m)}
+  else if(m.t==="err"){if(S.mode==="approfondi"&&!S.deepFrozen){S.deepLiveBusy=false;diag("Passe approfondie en échec : "+m.msg,"warning");toast("Approfondi indisponible : "+m.msg+" Le direct continue.",true);scheduleDeepLive(8000)}else deepError(m.msg)}
  };
  w.onerror=e=>deepError(e.message||"Worker du scan approfondi indisponible");
  S.deepWorker=w;return w;
@@ -649,7 +649,7 @@ function deepError(msg){
  diag("Scan approfondi en échec : "+msg,"error");
  toast("Scan approfondi indisponible : "+msg,true);
 }
-E.deepBtn.addEventListener("click",()=>{if(S.deepFrozen&&!S.deepBusy){openModal("deepModal")}else openDeep()});
+E.deepBtn.addEventListener("click",()=>openModal("analyseModal"));
 E.openDeepBtn.addEventListener("click",()=>{closeModal();openDeep()});
 E.deepLaunch.addEventListener("click",launchDeep);
 E.deepCancel.addEventListener("click",exitDeep);
@@ -748,6 +748,9 @@ function handleVoice(raw){
  if(/reprends|continue|relance/.test(q)){if(S.paused)E.pause.click();say("Je reprends la détection.");return}
  if(/apprends|apprentissage/.test(q)){openModal("learnModal");say("Voici l'apprentissage. Choisis ton appareil et capture plusieurs angles.");return}
  if(/mes appareils|appareils connus/.test(q)){openModal("devicesModal");say("Voici tes appareils connus. Leur statut reste à connecter.");return}
+ if(/mode rapide|analyse rapide/.test(q)){setMode("rapide");say("Mode rapide : très fluide, 80 objets.");return}
+ if(/mode normal|analyse normale/.test(q)){setMode("normal");say("Mode normal.");return}
+ if(/mode approfondi|analyse approfondie|scan approfondi/.test(q)){setMode("approfondi");say("Mode approfondi en direct : plus lent, mais 165 objets et plus.");return}
  if(/rapport|combien ca vaut|valeur|prix/.test(q)){openModal("reportModal");const r=registryTotals();say("Rapport : "+r.count+" objet"+(r.count>1?"s":"")+" unique"+(r.count>1?"s":"")+" repéré"+(r.count>1?"s":"")+", valeur totale estimée environ "+r.mid.toLocaleString("fr-FR")+" euros. Détail à l'écran.");return}
  if(/plus proche/.test(q)){
    const rows=visibleTracks().map(t=>({t,d:distOf(t)})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d);
@@ -1114,4 +1117,68 @@ window.addEventListener("unhandledrejection",e=>{
  }
 });
 
+
+/* ===== Modes d'analyse : rapide / normal / approfondi (direct) ===== */
+function setMode(mode){
+ S.mode=mode;try{localStorage.setItem("scan-mode",mode)}catch(e){}
+ if(mode==="rapide"){S.quality="eco";E.threshold.value=55;setThreshold(55)}
+ else if(mode==="normal"){S.quality="balanced";E.threshold.value=45;setThreshold(45)}
+ else{S.quality="balanced";E.threshold.value=40;setThreshold(40)}
+ E.quality.value=S.quality;E.qualityNote.textContent=cfg[S.quality].label;
+ $("analyseLabel").textContent=mode==="approfondi"?"ANALYSE ⬢":mode==="rapide"?"ANALYSE ⚡":"ANALYSE";
+ document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("selected",b.dataset.mode===mode));
+ $("analyseStatus").textContent="Mode actuel : "+mode+(mode==="approfondi"?" — passe approfondie en direct toutes les quelques secondes, le direct rapide continue entre les passes.":"");
+ diag("Mode d'analyse : "+mode);
+ if(mode==="approfondi")scheduleDeepLive(300);
+ else{clearTimeout(S.deepLiveTimer);S.tracks=S.tracks.filter(t=>!String(t.cls).startsWith("deep:"));renderTrackList();updateFocus()}
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+ setMode(b.dataset.mode);closeModal();
+ toast(b.dataset.mode==="approfondi"?"Analyse approfondie en direct : laisse quelques secondes par passe (1er lancement ~155 Mo, Wi-Fi).":"Mode "+b.dataset.mode+" activé.");
+}));
+function scheduleDeepLive(delay=900){
+ clearTimeout(S.deepLiveTimer);
+ if(S.mode!=="approfondi")return;
+ S.deepLiveTimer=setTimeout(deepLivePass,delay);
+}
+function deepLivePass(){
+ if(S.mode!=="approfondi"||S.deepLiveBusy||S.paused||S.deepFrozen){scheduleDeepLive(1200);return}
+ const src=sourceElement(),w0=S.imageMode?E.photo.naturalWidth:E.video.videoWidth,h0=S.imageMode?E.photo.naturalHeight:E.video.videoHeight;
+ if(!w0||!h0){scheduleDeepLive(1500);return}
+ S.deepLiveBusy=true;S.deepLiveW=w0;S.deepLiveH=h0;
+ const maxW=640,scale=Math.min(1,maxW/w0);
+ const w=Math.max(1,Math.round(w0*scale)),h=Math.max(1,Math.round(h0*scale));
+ const c=document.createElement("canvas");c.width=w;c.height=h;
+ const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(src,0,0,w,h);
+ const data=ctx.getImageData(0,0,w,h);
+ deepWorker().postMessage({t:"infer",id:++S.deepSeq,buf:data.data.buffer,w,h,labels:DEEP_LABELS.map(d=>d.q)},[data.data.buffer]);
+}
+function deepLiveResult(m){
+ S.deepLiveBusy=false;
+ const byQ=Object.fromEntries(DEEP_LABELS.map(d=>[d.q,d]));
+ const scale=S.deepLiveW/Math.min(640,S.deepLiveW);
+ let items=(m.items||[]).filter(o=>o.score>=.08&&o.box)
+  .map(o=>{const b=o.box;return{label:o.label,score:o.score,
+   box:[Math.max(0,b.xmin*scale),Math.max(0,b.ymin*scale),
+        Math.min(S.deepLiveW,b.xmax*scale)-Math.max(0,b.xmin*scale),
+        Math.min(S.deepLiveH,b.ymax*scale)-Math.max(0,b.ymin*scale)]}})
+  .filter(o=>o.box[2]>10&&o.box[3]>10&&o.box[2]*o.box[3]<.97*S.deepLiveW*S.deepLiveH)
+  .sort((x,y)=>y.score-x.score);
+ const kept=[];
+ for(const o of items){
+  if(kept.some(k=>iou(k.box,o.box)>.55))continue;
+  if(S.tracks.some(t=>!String(t.cls).startsWith("deep:")&&iou(t.box,o.box)>.6))continue;
+  kept.push(o);if(kept.length>=24)break;
+ }
+ const deepTracks=kept.map(o=>({id:S.nextId++,cls:"deep:"+o.label,box:o.box,velocity:[0,0,0,0],
+  score:o.score,seen:performance.now(),missed:0,alpha:1,matched:true,
+  deepName:byQ[o.label]?.fr||o.label,deepCategory:byQ[o.label]?.cat||"Approfondi"}));
+ deepTracks.forEach(t=>{t.dist=estimateDistance(t);assignRegistry(t,performance.now());logDetection(t)});
+ S.tracks=[...S.tracks.filter(t=>!String(t.cls).startsWith("deep:")),...deepTracks];
+ checkRiskAlerts();renderTrackList();updateFocus();
+ $("analyseStatus").textContent="Mode approfondi : dernière passe "+(m.ms/1000).toFixed(1)+" s, "+deepTracks.length+" objet(s) en plus des 80 du direct.";
+ diag("Passe approfondie directe : "+deepTracks.length+" objet(s) en "+(m.ms/1000).toFixed(1)+" s");
+ scheduleDeepLive(700);
+}
+setMode(["rapide","normal","approfondi"].includes(S.mode)?S.mode:"normal");
 })();
